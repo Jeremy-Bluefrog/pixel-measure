@@ -1,65 +1,145 @@
-# Pixel Measure (Google Pixel 專用高效能 AR 空間測量與螢幕尺規)
+# Pixel Measure
+
+**Pixel Measure** 是一款使用 Android、Jetpack Compose 與 Google ARCore 製作的空間測量應用。透過裝置相機與 AR 平面偵測，可在實體環境中放置測量點、計算距離與查看測量結果。
 
 [![Platform](https://img.shields.io/badge/Platform-Android-green.svg)](https://developer.android.com)
-[![Kotlin](https://img.shields.io/badge/Kotlin-2.0+-purple.svg)](https://kotlinlang.org)
-[![Compose](https://img.shields.io/badge/Jetpack-Compose%20M3%20Expressive-4285F4.svg)](https://developer.android.com/jetpack/compose)
-[![Vulkan](https://img.shields.io/badge/Graphics-Vulkan%201.4-red.svg)](https://developer.android.com/games/vulkan)
-[![ARCore](https://img.shields.io/badge/AR-Google%20ARCore%20%2B%20Camera2-orange.svg)](https://developers.google.com/ar)
+[![Language](https://img.shields.io/badge/Language-Kotlin-7F52FF.svg)](https://kotlinlang.org)
+[![UI](https://img.shields.io/badge/UI-Jetpack_Compose-4285F4.svg)](https://developer.android.com/jetpack/compose)
+[![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-專為 **Google Pixel** 與 **Vulkan 1.4** 高效能硬體加速打造的頂級空間測量與日常尺規 Android 應用程式。結合 **Material 3 Expressive** 設計系統、智慧空間平面偵測、多軸感測器融合與原生系統轉場動畫，提供毫秒級零延遲、極致穩定流暢的專業量測體驗。
+## 功能特色
 
----
+- 使用 AR 平面偵測與相機畫面進行空間測量
+- 支援測量點放置、點位選取與目前測量結果顯示
+- 提供公制與英制單位切換
+- 支援明暗主題與動態配色
+- 提供設定頁面調整測量與介面偏好
+- 預留相機、Vulkan 與非 AR 裝置相容性處理
 
-## 🌟 核心特色與亮點
+## 技術棧
 
-### 1. 🚀 Vulkan 1.4 與 Google Pixel 高效能 AR 渲染
-- **Vulkan 1.4 繪圖管線**：透過 `VulkanArGraphicsPipeline` 實現硬體加速 3D 空間網格投影與點雲渲染，解鎖 60Hz/120Hz LTPO 螢幕自适应流暢更新。
-- **Camera2 共享相機 (SharedCamera)**：ARCore 與高速 Camera2 零拷貝管線無縫交接，確保取景畫面清晰低延遲。
-- **Pixel 續航與散熱調優**：整合 `PixelPerformanceMonitor` 動態熱平衡與效能模式。
+- **語言：** Kotlin
+- **介面：** Jetpack Compose、Material 3
+- **相機與 AR：** Camera2、ARCore
+- **資料儲存：** AndroidX Room
+- **建置工具：** Gradle Kotlin DSL
+- **最低 Android API：** 29（Android 10）
+- **目標 Android API：** 37
+- **編譯 SDK：** 35
+- **JVM：** Java 17
 
-### 2. ✨ Material 3 Expressive 頂級互動介面
-- **動態色彩 (Dynamic Color)**：全面支援 Android 12+ Material You 動態色彩，涵蓋引導膠囊、警示橫幅、對話框與導覽按鈕。
-- **Expressive 複合元件**：
-  - **分割按鈕 (ExpressiveSplitButton)** 與 **連結式動作群組**（手電筒亮度調節、歷史紀錄、設定）。
-  - **48dp+ 觸控目標標準**：確保所有互動元件符合 Google 無障礙存取規範。
-  - **懸浮藥丸導覽與折疊屏支援**：完美適應手機、摺疊機（Tabletop / Book 姿態）與平板（List-Detail 雙欄工作區）。
+> AR 功能需要支援 ARCore 的裝置與合適的相機環境；應用清單已將 AR 與 Vulkan 功能設為非必要，因此未支援 AR 的裝置仍可嘗試進入應用。
 
-### 3. 📐 專業級多模態空間與日常測量
-- **智慧自動偵測 (Auto-Detect)**：自動識別點對點距離、折線、多邊形面積、3D 圓形直徑與垂直高度。
-- **3D 立體體積與角度量測**：支援長寬高三維立方體體積運算與三點夾角測量。
-- **雙線卡尺與實體螢幕直尺**：高精確度螢幕刻度尺，支援字體縮放、實機尺寸校正、公制 ($mm/cm$) 與英制 ($inch$) 切換。
+## 快速開始
 
-### 4. 🛡️ 極致穩定性架構與系統原生轉場
-- **Activity 架構解耦**：將設定頁面升格為獨立原生 `SettingsActivity`，由 Android 系統原生接管頁面打開與返回動畫（支援 Predictive Back 預測性返回）。
-- **純粹淡入淡出轉場**：AR 模式與螢幕尺規切換採用乾淨利落的 `fadeIn` / `fadeOut` 動畫。
-- **執行緒安全生命週期管理**：完美消除 ARCore 與 Camera2 銷毀競態條件，從設定頁面返回時相機永不凍結。
+### 環境需求
 
-### 5. 💾 本地持久化與完整歷史管理
-- 支援測量紀錄分類篩選、影片快照預覽、備註編輯、CSV 報表匯出與分享。
+- Android Studio
+- JDK 17
+- Android SDK API 35
+- 支援 Camera2 的實體 Android 裝置
+- 建議使用支援 ARCore 的裝置進行測量
 
----
+### 建置專案
 
-## 🛠️ 專案架構與模組
-
-```
-app/src/main/java/com/example/
-├── logic/
-│   ├── ar/                # ARCore 引擎、空間追蹤與幾何投影數學 (ModernArEngine.kt)
-│   ├── camera/            # 高速 Camera2 管理器與錄影編碼 (HighSpeedCamera2Manager.kt)
-│   ├── vulkan/            # Vulkan 1.4 繪圖管線與效能監控 (VulkanArGraphicsPipeline.kt)
-│   └── sensor/            # 空間感測器融合與抖動過濾 (SensorCorrectionEngine.kt)
-├── ui/
-│   ├── adaptive/          # 摺疊屏、平板 Window Size Class 與機軸追蹤
-│   ├── components/        # M3 Expressive 複合按鈕、頂欄、導覽列、尺規組件
-│   ├── screens/           # 主畫面、設定頁、歷史紀錄與歡迎導覽
-│   └── theme/             # Material 3 Expressive 色彩、字型 (GoogleSansRounded)
-├── data/
-│   └── db/                # Room 本地持久化資料庫與資料實體
-└── MainActivity.kt        # 應用程式入口與重新整理頻率校準
+```bash
+git clone https://github.com/Jeremy-Bluefrog/pixel-measure.git
+cd pixel-measure
+./gradlew assembleDebug
 ```
 
----
+Windows 可使用：
 
-## 📄 授權條款
+```powershell
+gradlew.bat assembleDebug
+```
 
-本專案採用 [MIT License](LICENSE) 開源授權。
+產出的 APK 位於：
+
+```text
+app/build/outputs/apk/debug/app-debug.apk
+```
+
+若要複製到倉庫的 `build-outputs/` 目錄：
+
+```bash
+./gradlew copyApkToBuildOutputs
+```
+
+## 安裝預建 APK
+
+倉庫內已包含 Android 除錯 APK：
+
+- [`build-outputs/app-debug.apk`](build-outputs/app-debug.apk)
+- [`build-outputs/README.md`](build-outputs/README.md)
+- [`build-outputs/說明_如何安裝與下載.txt`](build-outputs/說明_如何安裝與下載.txt)
+
+安裝前請允許來源為此 APK 的「未知應用程式」安裝權限。首次啟動時，請依畫面提示授予相機權限並安裝或更新 ARCore（如有提示）。
+
+## 使用方式
+
+1. 在光線充足且具有明顯紋理的桌面、地板或牆面前啟動應用。
+2. 移動手機讓相機偵測並建立平面。
+3. 點擊畫面放置第一個測量點。
+4. 移動至下一個位置並放置第二個點。
+5. 查看畫面顯示的距離結果，並透過介面功能清除或管理測量點。
+6. 透過設定頁面切換測量偏好與介面外觀。
+
+測量精度可能受到裝置硬體、相機校準、光線、平面偵測品質及移動速度影響。本應用的測量結果僅供參考，不應取代專業測量工具。
+
+## 權限
+
+應用使用或宣告以下權限與功能：
+
+- `CAMERA`：相機與 AR 平面偵測
+- `FLASHLIGHT`：閃光燈控制
+- `INTERNET`：網路功能與相關元件需求
+- `VIBRATE`：觸覺回饋
+
+## 專案結構
+
+```text
+app/src/main/
+├── java/com/example/
+│   ├── MainActivity.kt       # 應用主畫面與 AR 測量入口
+│   ├── SettingsActivity.kt   # 設定介面
+│   ├── data/                 # 資料模型與本機儲存
+│   ├── logic/                # 測量、感測器與校正邏輯
+│   └── ui/                   # Compose 畫面與介面元件
+└── res/                      # 資源、字串、圖示與主題設定
+```
+
+## 建置與除錯
+
+列出可用 Gradle 工作：
+
+```bash
+./gradlew tasks
+```
+
+執行測試：
+
+```bash
+./gradlew test
+```
+
+執行 Android 裝置測試：
+
+```bash
+./gradlew connectedAndroidTest
+```
+
+建置設定包含釋出及除錯簽章設定。釋出建置會從環境變數讀取金鑰儲存路徑與憑證密碼；請勿將金鑰、密碼或 `.env` 提交到版本庫。
+
+## 貢獻
+
+歡迎提交 Issue 或 Pull Request。修改前請確保：
+
+- Kotlin 程式碼可通過專案建置
+- Compose UI 變更沒有破壞不同螢幕尺寸與深色主題
+- 不提交簽章金鑰、密碼或個人設定
+- 新功能附帶必要的測試與說明
+
+## 授權
+
+本專案採用 [MIT License](LICENSE)。
