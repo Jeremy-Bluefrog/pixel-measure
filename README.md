@@ -129,15 +129,6 @@ Run tests on a connected Android device:
 ./gradlew connectedAndroidTest
 ```
 
-## Contributing
-
-Issues and pull requests are welcome. Before submitting changes, verify that:
-
-- Kotlin code builds successfully
-- Compose UI changes work across screen sizes and dark mode
-- Signing keys, passwords, and personal configuration are not committed
-- New features include appropriate tests and documentation
-
 ## License
 
 This project is licensed under the [MIT License](LICENSE).
