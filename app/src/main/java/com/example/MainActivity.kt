@@ -16,9 +16,41 @@ import com.example.ui.viewmodel.MeasureViewModel
 
 class MainActivity : ComponentActivity() {
 
+    private var appliedEdgeToEdgeDark: Boolean? = null
+
+    private fun applyEdgeToEdgeIfChanged(darkTheme: Boolean) {
+        if (appliedEdgeToEdgeDark == darkTheme) return
+        appliedEdgeToEdgeDark = darkTheme
+        enableEdgeToEdge(
+            statusBarStyle = if (darkTheme) {
+                SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+            } else {
+                SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+            },
+            navigationBarStyle = if (darkTheme) {
+                SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+            } else {
+                SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+            }
+        )
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+
+        // Initialize the measuring tool viewmodel before configuring window edge-to-edge & refresh rate once
+        viewModel = ViewModelProvider(this)[MeasureViewModel::class.java]
+
+        val sysNight = (resources.configuration.uiMode and
+            android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val initialDark = when (viewModel.themeMode.value) {
+            "LIGHT" -> false
+            "DARK" -> true
+            else -> sysNight
+        }
+        applyEdgeToEdgeIfChanged(initialDark)
+
         val isWide = runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 this.display?.isWideColorGamut == true
@@ -30,10 +62,8 @@ class MainActivity : ComponentActivity() {
         if (isWide) {
             window.colorMode = android.content.pm.ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
         }
-        enforceHighDisplayRefreshRate(120.0f)
+        enforceHighDisplayRefreshRate(viewModel.effectiveTargetFps.value.toFloat())
 
-        // Initialize the measuring tool viewmodel
-        viewModel = ViewModelProvider(this)[MeasureViewModel::class.java]
         viewModel.warmUpArCoreAvailability()
         viewModel.checkAndInitArCore(this)
         
@@ -47,18 +77,7 @@ class MainActivity : ComponentActivity() {
                 else -> systemDark
             }
             LaunchedEffect(darkTheme) {
-                enableEdgeToEdge(
-                    statusBarStyle = if (darkTheme) {
-                        SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-                    } else {
-                        SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
-                    },
-                    navigationBarStyle = if (darkTheme) {
-                        SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-                    } else {
-                        SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
-                    }
-                )
+                applyEdgeToEdgeIfChanged(darkTheme)
             }
             MyApplicationTheme(darkTheme = darkTheme, dynamicColor = dynamicColor) {
                 MainScreen(viewModel = viewModel)

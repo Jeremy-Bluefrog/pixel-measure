@@ -187,11 +187,13 @@ fun ModernArCameraView(
     var showLowLightDialog by remember { mutableStateOf(false) }
     var showMotionDialog by remember { mutableStateOf(false) }
     var showFeatureDialog by remember { mutableStateOf(false) }
+    var showAiModelsSheet by remember { mutableStateOf(false) }
 
     val isArOverlayOpen by remember {
         derivedStateOf {
             showHelpDialog || showSensorStatusDialog || showStabilityDiagnosticsDialog ||
-                showLensCleaningDialog || showLowLightDialog || showMotionDialog || showFeatureDialog
+                showLensCleaningDialog || showLowLightDialog || showMotionDialog ||
+                showFeatureDialog || showAiModelsSheet
         }
     }
     val arOverlayBlurRadius by animateFloatAsState(
@@ -426,6 +428,7 @@ fun ModernArCameraView(
                                 modernArEngine = viewModel.modernArEngine,
                                 viewModel = viewModel
                             ).also {
+                                it.visibility = android.view.View.GONE
                                 it.setTargetFrameRate(effectiveTargetFps.toFloat())
                                 modernArVulkanViewRef = it
                             }
@@ -439,7 +442,7 @@ fun ModernArCameraView(
                                 modernArVulkanViewRef = null
                             }
                         },
-                        modifier = Modifier.size(1.dp)
+                        modifier = Modifier.size(0.dp)
                     )
 
                     // 1. High-Performance Camera2 TextureView Surface or Simulated 3D Environment Canvas
@@ -592,6 +595,7 @@ fun ModernArCameraView(
                                     startCameraAndArPipeline = startCameraAndArPipeline,
                                     onShowHistoryClick = onShowHistoryClick,
                                     onShowSettingsClick = onShowSettingsClick,
+                                    onShowAiModelsClick = { showAiModelsSheet = true },
                                     onOpenTutorial = { showHelpDialog = true },
                                     onOpenStabilityDiagnostics = { showStabilityDiagnosticsDialog = true },
                                     applyStatusBarsPadding = false,
@@ -675,6 +679,7 @@ fun ModernArCameraView(
                                     startCameraAndArPipeline = startCameraAndArPipeline,
                                     onShowHistoryClick = onShowHistoryClick,
                                     onShowSettingsClick = onShowSettingsClick,
+                                    onShowAiModelsClick = { showAiModelsSheet = true },
                                     onOpenTutorial = { showHelpDialog = true },
                                     onOpenStabilityDiagnostics = { showStabilityDiagnosticsDialog = true },
                                     applyStatusBarsPadding = false,
@@ -727,6 +732,7 @@ fun ModernArCameraView(
                             startCameraAndArPipeline = startCameraAndArPipeline,
                             onShowHistoryClick = onShowHistoryClick,
                             onShowSettingsClick = onShowSettingsClick,
+                            onShowAiModelsClick = { showAiModelsSheet = true },
                             onOpenTutorial = { showHelpDialog = true },
                             onOpenStabilityDiagnostics = { showStabilityDiagnosticsDialog = true },
                             modifier = Modifier.align(Alignment.TopCenter)
@@ -781,6 +787,13 @@ fun ModernArCameraView(
         showStabilityDiagnosticsDialog = showStabilityDiagnosticsDialog,
         onDismissStabilityDiagnostics = { showStabilityDiagnosticsDialog = false }
     )
+
+    if (showAiModelsSheet) {
+        AiModelManagerSheet(
+            viewModel = viewModel,
+            onDismiss = { showAiModelsSheet = false }
+        )
+    }
 }
 
 @Composable
@@ -881,6 +894,7 @@ private fun ArTopHudHost(
     startCameraAndArPipeline: (TextureView) -> Unit,
     onShowHistoryClick: () -> Unit,
     onShowSettingsClick: () -> Unit,
+    onShowAiModelsClick: () -> Unit,
     onOpenTutorial: () -> Unit,
     onOpenStabilityDiagnostics: () -> Unit,
     modifier: Modifier = Modifier,
@@ -930,6 +944,7 @@ private fun ArTopHudHost(
         modifier = modifier,
         applyStatusBarsPadding = applyStatusBarsPadding,
         showStatusOrRecHud = showStatusOrRecHud,
+        onShowAiModelsClick = onShowAiModelsClick,
         extraTopHudContent = {
             MeasurementGuidancePill(
                 viewModel = viewModel,
@@ -997,6 +1012,7 @@ private fun ArBottomDeckHost(
     val cameraAspectRatio by viewModel.cameraAspectRatio.collectAsStateWithLifecycle()
     val useDisplayP3ColorSpace by viewModel.useDisplayP3ColorSpace.collectAsStateWithLifecycle()
     val isRecordingVideo by videoRecorder.isRecording.collectAsStateWithLifecycle()
+    val guidedCalibration by viewModel.guidedCalibrationState.collectAsStateWithLifecycle()
 
     val capturedPoints = viewModel.capturedPoints
     val hasCapturedPoints by remember { derivedStateOf { capturedPoints.isNotEmpty() } }
@@ -1009,26 +1025,48 @@ private fun ArBottomDeckHost(
         }
     }
 
-    ModernArBottomDeck(
-        viewModel = viewModel,
-        subMode = subMode,
-        selectedUnit = selectedUnit,
-        hasCapturedPoints = hasCapturedPoints,
-        isWaitingForSecondPoint = isWaitingForSecondPoint,
-        capturedPointsCount = capturedPoints.size,
-        isMeasurementAvailable = isMeasurementAvailable,
-        uiButtonScale = uiButtonScale,
-        isRecordingVideo = isRecordingVideo,
-        bottomPadding = bottomPadding,
-        textureViewRef = textureViewRef,
-        modernArVulkanViewRef = modernArVulkanViewRef,
-        cameraAspectRatio = cameraAspectRatio,
-        useDisplayP3ColorSpace = useDisplayP3ColorSpace,
-        videoRecorder = videoRecorder,
-        onShowHistoryClick = onShowHistoryClick,
-        onTriggerShutterFlash = onTriggerShutterFlash,
+    Column(
         modifier = modifier
-    )
+            .fillMaxWidth()
+            .widthIn(max = 640.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        if (!guidedCalibration.isActive && subMode == 1) {
+            val tv = textureViewRef()
+            AreaAiVertexOverlay(
+                viewModel = viewModel,
+                viewportWidthPx = tv?.width?.takeIf { it > 0 } ?: 1080,
+                viewportHeightPx = tv?.height?.takeIf { it > 0 } ?: 1920,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+        } else if (!guidedCalibration.isActive && subMode == 3) {
+            SurroundVolumeHud(
+                viewModel = viewModel,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+        }
+
+        ModernArBottomDeck(
+            viewModel = viewModel,
+            subMode = subMode,
+            selectedUnit = selectedUnit,
+            hasCapturedPoints = hasCapturedPoints,
+            isWaitingForSecondPoint = isWaitingForSecondPoint,
+            capturedPointsCount = capturedPoints.size,
+            isMeasurementAvailable = isMeasurementAvailable,
+            uiButtonScale = uiButtonScale,
+            isRecordingVideo = isRecordingVideo,
+            bottomPadding = bottomPadding,
+            textureViewRef = textureViewRef,
+            modernArVulkanViewRef = modernArVulkanViewRef,
+            cameraAspectRatio = cameraAspectRatio,
+            useDisplayP3ColorSpace = useDisplayP3ColorSpace,
+            videoRecorder = videoRecorder,
+            onShowHistoryClick = onShowHistoryClick,
+            onTriggerShutterFlash = onTriggerShutterFlash
+        )
+    }
 }
 
 @Composable

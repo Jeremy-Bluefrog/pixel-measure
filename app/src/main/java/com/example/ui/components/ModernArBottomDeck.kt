@@ -140,6 +140,8 @@ fun ModernArBottomDeck(
         label = "addFabIconColor"
     )
 
+    val surroundVolumeResult by viewModel.surroundVolumeResult.collectAsStateWithLifecycle()
+
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -150,8 +152,9 @@ fun ModernArBottomDeck(
     ) {
         // 1. Real-Time Measurement Completed Summary Card (M3 Expressive Spring + Numeral Typography + Connected Actions)
         val minPointsForSummary = if (subMode == 1 || subMode == 5) 3 else 2
+        val showSurroundSummary = subMode == 3 && surroundVolumeResult?.success == true
         AnimatedVisibility(
-            visible = hasCapturedPoints && capturedPointsCount >= minPointsForSummary,
+            visible = (hasCapturedPoints && capturedPointsCount >= minPointsForSummary) || showSurroundSummary,
             enter = fadeIn(animationSpec = ExpressiveMotion.effectsDefault()) +
                 expandVertically(animationSpec = ExpressiveMotion.spatialDefault()) +
                 scaleIn(initialScale = 0.92f, animationSpec = ExpressiveMotion.spatialDefault()),
@@ -557,14 +560,16 @@ private fun MeasurementLiveSummaryCard(
     modifier: Modifier = Modifier
 ) {
     val capturedPoints = viewModel.capturedPoints
-    if (capturedPoints.size < 2) return
+    val surroundVolumeResult by viewModel.surroundVolumeResult.collectAsStateWithLifecycle()
+    val hasSurroundResult = surroundVolumeResult?.success == true && subMode == 3
+    if (capturedPoints.size < 2 && !hasSurroundResult) return
 
     val clipboardManager = LocalClipboardManager.current
     val haptic = LocalHapticFeedback.current
     var isCopied by remember { mutableStateOf(false) }
     var isSaved by remember { mutableStateOf(false) }
 
-    LaunchedEffect(capturedPoints.size) {
+    LaunchedEffect(capturedPoints.size, surroundVolumeResult) {
         isSaved = false
         isCopied = false
     }
@@ -594,10 +599,17 @@ private fun MeasurementLiveSummaryCard(
             Triple(tr("ar_summary_height_fmt", viewModel.formatLength(h, selectedUnit)), "$cm · $ft · $inch", Icons.Rounded.Height)
         }
         "VOLUME" -> {
-            val box = viewModel.calculateBoundingBox()
-            val liters = String.format(Locale.US, "%.1f L", box.volume * 1000.0)
-            val dims = "${viewModel.formatLength(box.lengthX, selectedUnit)} × ${viewModel.formatLength(box.widthZ, selectedUnit)} × ${viewModel.formatLength(box.heightY, selectedUnit)}"
-            Triple(viewModel.formatVolume(box.volume, selectedUnit), "$dims · $liters", Icons.Rounded.ViewInAr)
+            val meshRes = surroundVolumeResult?.takeIf { it.success }
+            if (meshRes != null) {
+                val liters = String.format(Locale.US, "%.1f L", meshRes.volumeCubicMeters * 1000.0)
+                val dims = "${viewModel.formatLength(meshRes.lengthMeters, selectedUnit)} × ${viewModel.formatLength(meshRes.widthMeters, selectedUnit)} × ${viewModel.formatLength(meshRes.heightMeters, selectedUnit)}"
+                Triple(viewModel.formatVolume(meshRes.volumeCubicMeters, selectedUnit), "$dims · $liters", Icons.Rounded.ViewInAr)
+            } else {
+                val box = viewModel.calculateBoundingBox()
+                val liters = String.format(Locale.US, "%.1f L", box.volume * 1000.0)
+                val dims = "${viewModel.formatLength(box.lengthX, selectedUnit)} × ${viewModel.formatLength(box.widthZ, selectedUnit)} × ${viewModel.formatLength(box.heightY, selectedUnit)}"
+                Triple(viewModel.formatVolume(box.volume, selectedUnit), "$dims · $liters", Icons.Rounded.ViewInAr)
+            }
         }
         "CIRCLE" -> {
             val circle = viewModel.calculateCircle()

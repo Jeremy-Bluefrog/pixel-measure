@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.logic.ai.AiEngineMode
 import com.example.ui.i18n.tr
 import com.example.ui.theme.ExpressiveCookie8Shape
 import com.example.ui.theme.ExpressiveMotion
@@ -61,6 +62,7 @@ fun ModernArTopBar(
     modifier: Modifier = Modifier,
     applyStatusBarsPadding: Boolean = true,
     showStatusOrRecHud: Boolean = true,
+    onShowAiModelsClick: () -> Unit = {},
     extraTopHudContent: (@Composable ColumnScope.() -> Unit)? = null
 ) {
     val isDark = com.example.ui.theme.LocalAppDarkTheme.current
@@ -76,6 +78,7 @@ fun ModernArTopBar(
     val colorOnSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
 
     val scaleCalibrationFactor by viewModel.scaleCalibrationFactor.collectAsStateWithLifecycle()
+    val aiModelState by viewModel.aiModelState.collectAsStateWithLifecycle()
     val currentLang = com.example.ui.i18n.LocalAppLanguage.current
     var showTorchBrightnessMenu by remember { mutableStateOf(false) }
 
@@ -294,6 +297,68 @@ fun ModernArTopBar(
                                     { Icon(Icons.Rounded.Check, null, tint = colorPrimary) }
                                 } else null,
                                 modifier = Modifier.testTag("unit_menu_item_$unitCode")
+                            )
+                        }
+                    }
+                }
+
+                // AI Engine Tier Quick Selector Pill + Manual Update Badge Dot
+                val aiTierIcon = when (aiModelState.activeEngineMode) {
+                    AiEngineMode.LIGHT_FAST -> Icons.Rounded.Bolt
+                    AiEngineMode.PRECISION_HEAVY -> Icons.Rounded.AutoAwesome
+                    AiEngineMode.GEOMETRIC_FALLBACK -> Icons.Rounded.Memory
+                }
+                val aiTierShort = when (aiModelState.activeEngineMode) {
+                    AiEngineMode.LIGHT_FAST -> tr("ai_tier_light")
+                    AiEngineMode.PRECISION_HEAVY -> tr("ai_tier_precision")
+                    AiEngineMode.GEOMETRIC_FALLBACK -> tr("ai_tier_geometric")
+                }
+                Surface(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onShowAiModelsClick()
+                    },
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = if (isDark) 0.78f else 0.92f),
+                    contentColor = colorOnSurface,
+                    border = BorderStroke(
+                        width = 0.8.dp,
+                        color = if (aiModelState.hasAnyUpdateAvailable) {
+                            MaterialTheme.colorScheme.tertiary
+                        } else {
+                            colorOutlineVariant.copy(alpha = if (isDark) 0.35f else 0.55f)
+                        }
+                    ),
+                    shadowElevation = 0.dp,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("top_ai_engine_button")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = aiTierIcon,
+                            contentDescription = tr("ai_engine_title"),
+                            tint = colorPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = aiTierShort,
+                            style = ExpressiveTypography.labelNumeral,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colorOnSurface,
+                            maxLines = 1
+                        )
+                        if (aiModelState.hasAnyUpdateAvailable) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .background(MaterialTheme.colorScheme.tertiary, CircleShape)
+                                    .testTag("top_ai_update_dot")
                             )
                         }
                     }

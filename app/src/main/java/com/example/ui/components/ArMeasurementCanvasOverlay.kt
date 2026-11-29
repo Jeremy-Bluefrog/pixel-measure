@@ -306,6 +306,7 @@ fun ArMeasurementCanvasOverlay(
     val liveSurfaceNormalState = viewModel.liveSurfaceNormal.collectAsStateWithLifecycle()
     val isSurfaceNormalLockedState = viewModel.isSurfaceNormalLocked.collectAsStateWithLifecycle()
     val surfaceQualityState = viewModel.surfaceQuality.collectAsStateWithLifecycle()
+    val surroundVolumeResultState = viewModel.surroundVolumeResult.collectAsStateWithLifecycle()
 
     // Low-frequency configuration states
     val isHorizontallyMirrored by viewModel.isHorizontallyMirrored.collectAsStateWithLifecycle()
@@ -1188,9 +1189,125 @@ fun ArMeasurementCanvasOverlay(
         }
 
         // -------------------------------------------------------------
-        // 5. 3D BOX VOLUME MODE (SubMode 3 — Zero Heap Allocation)
+        // 5. 3D BOX / SURROUND MESH VOLUME MODE (SubMode 3 — Zero Heap Allocation)
         // -------------------------------------------------------------
-        if (isBoxMode && pointsSnapshot.isNotEmpty()) {
+        val surroundVolRes = surroundVolumeResultState.value
+        if (isBoxMode && surroundVolRes != null && surroundVolRes.success && surroundVolRes.wireframeCorners.size == 8) {
+            val corners = surroundVolRes.wireframeCorners
+            var validSumX = 0f
+            var validSumY = 0f
+            var validCount = 0
+            for (v in 0 until 8) {
+                val c = corners[v]
+                box3dX[v] = c.x
+                box3dY[v] = c.y
+                box3dZ[v] = c.z
+                val ok = ArMath.projectCoordsToScreen(
+                    c.x, c.y, c.z,
+                    viewMatrix, projectionMatrix, screenW, screenH, tempProjHolder, isHorizontallyMirrored
+                )
+                box2dValid[v] = ok
+                if (ok) {
+                    box2dX[v] = tempProjHolder[0]
+                    box2dY[v] = tempProjHolder[1]
+                    validSumX += box2dX[v]
+                    validSumY += box2dY[v]
+                    validCount++
+                }
+            }
+
+            // Sampled mesh surface wireframe for watertight surround voxel reconstruction
+            val tris = surroundVolRes.triangles
+            if (tris.isNotEmpty()) {
+                val stride = (tris.size / 64).coerceAtLeast(1)
+                val meshColor = colorPrimary.copy(alpha = 0.42f)
+                val meshStrokePx = (effectiveLineThickness * 0.55f).dp.toPx()
+                var ti = 0
+                while (ti < tris.size) {
+                    val tri = tris[ti]
+                    val ok0 = ArMath.projectCoordsToScreen(tri.v0.x, tri.v0.y, tri.v0.z, viewMatrix, projectionMatrix, screenW, screenH, tempProjHolder, isHorizontallyMirrored)
+                    val x0 = tempProjHolder[0]
+                    val y0 = tempProjHolder[1]
+                    val ok1 = ArMath.projectCoordsToScreen(tri.v1.x, tri.v1.y, tri.v1.z, viewMatrix, projectionMatrix, screenW, screenH, tempProjHolder, isHorizontallyMirrored)
+                    val x1 = tempProjHolder[0]
+                    val y1 = tempProjHolder[1]
+                    val ok2 = ArMath.projectCoordsToScreen(tri.v2.x, tri.v2.y, tri.v2.z, viewMatrix, projectionMatrix, screenW, screenH, tempProjHolder, isHorizontallyMirrored)
+                    val x2 = tempProjHolder[0]
+                    val y2 = tempProjHolder[1]
+                    if (ok0 && ok1) drawLine(meshColor, Offset(x0, y0), Offset(x1, y1), meshStrokePx)
+                    if (ok1 && ok2) drawLine(meshColor, Offset(x1, y1), Offset(x2, y2), meshStrokePx)
+                    if (ok2 && ok0) drawLine(meshColor, Offset(x2, y2), Offset(x0, y0), meshStrokePx)
+                    ti += stride
+                }
+            }
+
+            val boxStrokePx = effectiveLineThickness.dp.toPx()
+            val boxDashEffect = getDash10_8(currentDashPhase)
+            for (e in 0 until 12) {
+                val a = BOX_EDGE_A[e]
+                val b = BOX_EDGE_B[e]
+                if (box2dValid[a] && box2dValid[b]) {
+                    drawLine(
+                        color = colorTertiary,
+                        start = Offset(box2dX[a], box2dY[a]),
+                        end = Offset(box2dX[b], box2dY[b]),
+                        strokeWidth = boxStrokePx,
+                        pathEffect = boxDashEffect
+                    )
+                }
+            }
+
+            val center2D = if (validCount > 0) {
+                Offset(validSumX / validCount, validSumY / validCount)
+            } else screenCenter
+
+            val volumeM3 = surroundVolRes.volumeCubicMeters
+            val lenX = surroundVolRes.lengthMeters
+            val depthZ = surroundVolRes.widthMeters
+            val heightY = surroundVolRes.heightMeters
+            val volText = if (
+                volumeM3 == cachedVolFmt.lastVol &&
+                lenX == cachedVolFmt.lastLen &&
+                depthZ == cachedVolFmt.lastDepth &&
+                heightY == cachedVolFmt.lastHeight &&
+                currentLang == cachedVolFmt.lastLang
+            ) {
+                cachedVolFmt.text
+            } else {
+                cachedVolFmt.lastVol = volumeM3
+                cachedVolFmt.lastLen = lenX
+                cachedVolFmt.lastDepth = depthZ
+                cachedVolFmt.lastHeight = heightY
+                cachedVolFmt.lastLang = currentLang
+                TranslationManager.formatString(
+                    "canvas_volume_fmt",
+                    currentLang,
+                    "%.3f".format(java.util.Locale.US, volumeM3),
+                    "%.2f".format(java.util.Locale.US, lenX),
+                    "%.2f".format(java.util.Locale.US, depthZ),
+                    "%.2f".format(java.util.Locale.US, heightY)
+                ).also { cachedVolFmt.text = it }
+            }
+
+            drawContext.canvas.nativeCanvas.apply {
+                val textWidth = badgeTextPaint.measureText(volText)
+                val textHeight = badgeTextPaint.textSize
+                val padH = 30f
+                val padV = 16f
+                val left = center2D.x - textWidth / 2f - padH
+                val top = center2D.y - textHeight / 2f - padV
+                val right = center2D.x + textWidth / 2f + padH
+                val bottom = center2D.y + textHeight / 2f + padV
+                val radius = 34f
+
+                badgeBgPaint.color = tertiaryBadgeBgArgb
+                drawRoundRect(left, top, right, bottom, radius, radius, badgeBgPaint)
+                badgeBorderPaint.color = tertiaryBadgeBorderArgb
+                drawRoundRect(left, top, right, bottom, radius, radius, badgeBorderPaint)
+                badgeTextPaint.color = onTertiaryArgb
+                drawText(volText, center2D.x, center2D.y + textHeight * 0.35f, badgeTextPaint)
+            }
+        } else if (isBoxMode && pointsSnapshot.isNotEmpty()) {
             val p0 = pointsSnapshot[0]
             val pTarget = if (pointsSnapshot.size >= 2) pointsSnapshot[1] else (liveTargetPoint ?: p0)
 

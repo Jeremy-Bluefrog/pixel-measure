@@ -322,18 +322,18 @@ class ReliabilityAndErrorReductionTest {
 
         assertEquals(VulkanRenderState.UNINITIALIZED, sceneView.renderState)
 
-        sceneView.surfaceCreated(sceneView.holder)
+        sceneView.attachPipeline()
         assertEquals(VulkanRenderState.ACTIVE_RENDER_LOOP, sceneView.renderState)
 
-        sceneView.surfaceChanged(sceneView.holder, android.graphics.PixelFormat.RGBA_8888, 1080, 2400)
+        sceneView.updateViewportGeometry(1080, 2400)
         assertEquals(VulkanRenderState.ACTIVE_RENDER_LOOP, sceneView.renderState)
 
         sceneView.setTargetFrameRate(120f)
         sceneView.onPause()
         assertEquals(VulkanRenderState.SAFE_SUSPENDED, sceneView.renderState)
 
-        // Rapid surfaceDestroyed + destroy + post-destroy onResume must not throw or re-enter active loop
-        sceneView.surfaceDestroyed(sceneView.holder)
+        // Rapid detach + destroy + post-destroy onResume must not throw or re-enter active loop
+        sceneView.detachPipeline()
         assertEquals(VulkanRenderState.SAFE_SUSPENDED, sceneView.renderState)
 
         sceneView.destroy()

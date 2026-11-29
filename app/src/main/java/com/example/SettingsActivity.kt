@@ -40,10 +40,39 @@ import kotlinx.coroutines.flow.collectLatest
 class SettingsActivity : ComponentActivity() {
 
     private lateinit var viewModel: MeasureViewModel
+    private var appliedEdgeToEdgeDark: Boolean? = null
+
+    private fun applyEdgeToEdgeIfChanged(darkTheme: Boolean) {
+        if (appliedEdgeToEdgeDark == darkTheme) return
+        appliedEdgeToEdgeDark = darkTheme
+        enableEdgeToEdge(
+            statusBarStyle = if (darkTheme) {
+                SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+            } else {
+                SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+            },
+            navigationBarStyle = if (darkTheme) {
+                SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+            } else {
+                SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+            }
+        )
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        viewModel = ViewModelProvider(this)[MeasureViewModel::class.java]
+
+        val sysNight = (resources.configuration.uiMode and
+            android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val initialDark = when (viewModel.themeMode.value) {
+            "LIGHT" -> false
+            "DARK" -> true
+            else -> sysNight
+        }
+        applyEdgeToEdgeIfChanged(initialDark)
+
         val isWide = runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 this.display?.isWideColorGamut == true
@@ -56,8 +85,6 @@ class SettingsActivity : ComponentActivity() {
             window.colorMode = android.content.pm.ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
         }
 
-        viewModel = ViewModelProvider(this)[MeasureViewModel::class.java]
-
         setContent {
             val dynamicColor by viewModel.dynamicColorEnabled.collectAsStateWithLifecycle()
             val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
@@ -69,18 +96,7 @@ class SettingsActivity : ComponentActivity() {
                 else -> systemDark
             }
             LaunchedEffect(darkTheme) {
-                enableEdgeToEdge(
-                    statusBarStyle = if (darkTheme) {
-                        SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-                    } else {
-                        SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
-                    },
-                    navigationBarStyle = if (darkTheme) {
-                        SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-                    } else {
-                        SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
-                    }
-                )
+                applyEdgeToEdgeIfChanged(darkTheme)
             }
 
             val adaptiveState = rememberAdaptiveWindowState()

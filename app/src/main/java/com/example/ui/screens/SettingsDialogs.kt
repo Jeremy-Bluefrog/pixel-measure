@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.logic.ShareUtility
 import com.example.logic.TranslationManager
+import com.example.ui.components.AiModelManagerContent
 import com.example.ui.components.EnableWindowBlur
 import com.example.ui.components.ExpressiveButtonOption
 import com.example.ui.components.ExpressiveConnectedButtonGroup
@@ -44,6 +45,7 @@ import com.example.ui.components.GradientBlurTopBar
 import com.example.ui.components.RulerEditBodyContent
 import com.example.ui.components.gradientBlurSource
 import com.example.ui.components.rememberGradientBlurBackdropState
+import com.example.ui.viewmodel.MeasureViewModel
 import com.example.ui.i18n.LocalAppLanguage
 import com.example.ui.i18n.tr
 import com.example.ui.theme.ExpressiveCookie8Shape
@@ -1454,6 +1456,22 @@ fun AboutFeedbackPage(
                 }
             }
         }
+    }
+}
+
+@Composable
+fun AiModelsSettingsPage(
+    viewModel: MeasureViewModel,
+    onNavigateBack: () -> Unit
+) {
+    SettingsSubPageScaffold(
+        title = tr("ai_engine_title"),
+        subtitle = tr("ai_engine_desc"),
+        icon = Icons.Rounded.Memory,
+        testTag = "settings_ai_models_page",
+        onNavigateBack = onNavigateBack
+    ) {
+        AiModelManagerContent(viewModel = viewModel)
     }
 }
 

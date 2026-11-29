@@ -2,35 +2,31 @@ package com.example.logic.vulkan
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.hardware.HardwareBuffer
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.util.Log
 import android.view.Choreographer
-import android.view.PixelCopy
 import android.view.Surface
-import android.view.SurfaceHolder
-import android.view.SurfaceView
+import android.view.View
 import com.example.logic.TranslationManager
 import com.example.logic.ar.ModernArEngine
 import com.example.ui.viewmodel.MeasureViewModel
 import com.google.ar.core.Session
 
 /**
- * Pure Vulkan AR Scene View.
- * Completely replaces legacy OpenGL ES GLSurfaceView and ArGlRenderer with:
- * 1. Zero OpenGL ES dependencies (no GLES20, no EGL, no GLSurfaceView)
- * 2. Vulkan 1.4 compliance with Pixel SurfaceFlinger 60Hz lock
- * 3. AHardwareBuffer zero-copy hardware buffer pipe
- * 4. Choreographer 60fps frame loop syncing ARCore updates with Compose
+ * Pure Vulkan AR Frame Driver View.
+ * Completely replaces legacy OpenGL ES GLSurfaceView and dummy SurfaceView layers with:
+ * 1. Zero OpenGL ES dependencies and zero unbuffered SurfaceSyncGroup stalls
+ * 2. Vulkan 1.4 hardware-buffer tracking + ADPF Pixel Tensor GPU/CPU hint sessions
+ * 3. Choreographer-paced ARCore frame loop syncing updates cleanly with TextureView & Compose
  */
 class VulkanArSceneView(
     context: Context,
     val session: Session? = null,
     val modernArEngine: ModernArEngine? = null,
     val viewModel: MeasureViewModel? = null
-) : SurfaceView(context), SurfaceHolder.Callback, Choreographer.FrameCallback {
+) : View(context), Choreographer.FrameCallback {
 
     companion object {
         private const val TAG = "VulkanArSceneView"
@@ -43,6 +39,8 @@ class VulkanArSceneView(
     private val renderLifecycleLock = Any()
     @Volatile
     private var isDestroyed = false
+    @Volatile
+    private var isPipelineAttached = false
 
     @Volatile
     private var isRendering = false
@@ -74,11 +72,10 @@ class VulkanArSceneView(
     val hardwareBufferManager = VulkanHardwareBufferManager()
 
     init {
-        holder.addCallback(this)
+        setWillNotDraw(true)
         frameSyncManager.onWatchdogTriggered = {
             handleWatchdogTimeoutRecovery()
         }
-        applySurfaceFrameRate(targetFps)
     }
 
     fun setTargetFrameRate(fps: Float) {
@@ -94,48 +91,13 @@ class VulkanArSceneView(
             clamped <= 60.0f -> 15_500_000L
             else -> 7_800_000L // ~120Hz LTPO Smooth Display cadence
         }
-        applySurfaceFrameRate(clamped)
         renderHandler?.post {
             adpfHintSession?.updateTargetFps(clamped.toInt())
         }
     }
 
     private fun isSurfaceReady(): Boolean {
-        return try {
-            holder.surface?.isValid == true
-        } catch (_: Throwable) {
-            false
-        }
-    }
-
-    private fun applySurfaceFrameRate(fps: Float) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            try {
-                holder.surface?.let { surf ->
-                    if (surf.isValid) {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            surf.setFrameRate(
-                                fps,
-                                Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE,
-                                Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS
-                            )
-                        } else {
-                            surf.setFrameRate(fps, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
-                        }
-                    }
-                }
-            } catch (t: Throwable) {
-                Log.w(TAG, "Frame rate lock notification: ${t.message}")
-            }
-        }
-    }
-
-    override fun surfaceCreated(holder: SurfaceHolder) {
-        Log.i(TAG, "Vulkan Surface created. Transitioning to SURFACE_ATTACHED.")
-        isDestroyed = false
-        _renderState.set(VulkanRenderState.SURFACE_ATTACHED)
-        applySurfaceFrameRate(targetFps)
-        startRenderLoop()
+        return !isDestroyed && (isPipelineAttached || isAttachedToWindow)
     }
 
     private fun getCurrentDisplayRotation(): Int {
@@ -151,14 +113,21 @@ class VulkanArSceneView(
         return display?.rotation ?: Surface.ROTATION_0
     }
 
-    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+    internal fun attachPipeline() {
+        Log.i(TAG, "Vulkan driver attached. Transitioning to SURFACE_ATTACHED.")
+        isDestroyed = false
+        isPipelineAttached = true
+        _renderState.set(VulkanRenderState.SURFACE_ATTACHED)
+        startRenderLoop()
+    }
+
+    internal fun updateViewportGeometry(width: Int, height: Int) {
         if (width >= 1 && height >= 1) {
             surfaceWidth = width
             surfaceHeight = height
             _renderState.set(VulkanRenderState.SWAPCHAIN_CONFIGURED)
-            Log.i(TAG, "Vulkan Swapchain configured: ${width}x${height}")
+            Log.i(TAG, "Vulkan driver viewport configured: ${width}x${height}")
 
-            applySurfaceFrameRate(targetFps)
             if (width > 100 && height > 100) {
                 val rot = getCurrentDisplayRotation()
                 modernArEngine?.setDisplayGeometry(rot, width, height)
@@ -171,10 +140,26 @@ class VulkanArSceneView(
         }
     }
 
-    override fun surfaceDestroyed(holder: SurfaceHolder) {
-        Log.i(TAG, "Vulkan Surface destroyed. Transitioning to SAFE_SUSPENDED.")
+    internal fun detachPipeline() {
+        Log.i(TAG, "Vulkan driver detached. Transitioning to SAFE_SUSPENDED.")
+        isPipelineAttached = false
         _renderState.set(VulkanRenderState.SAFE_SUSPENDED)
         stopRenderLoop()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        attachPipeline()
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        updateViewportGeometry(w, h)
+    }
+
+    override fun onDetachedFromWindow() {
+        detachPipeline()
+        super.onDetachedFromWindow()
     }
 
     fun onResume() {
@@ -307,6 +292,7 @@ class VulkanArSceneView(
      */
     fun destroy() {
         isDestroyed = true
+        isPipelineAttached = false
         stopRenderLoop()
         hardwareBufferManager.release()
         frameSyncManager.reset()
@@ -434,42 +420,10 @@ class VulkanArSceneView(
         get() = isSurfaceReady()
 
     /**
-     * Captures a high-resolution snapshot using zero-copy PixelCopy and HardwareBuffer.
-     * Completely eliminates glReadPixels and OpenGL state synchronization.
+     * Snapshot fallback when TextureView owns the live display surface.
+     * Invokes callback safely on the UI thread with null because this view does not hold a Swapchain Surface.
      */
     fun takeSnapshot(onCaptured: (Bitmap?) -> Unit) {
-        val safeCallback = { bmp: Bitmap? ->
-            post { onCaptured(bmp) }
-        }
-
-        if (width <= 0 || height <= 0 || !isSurfaceReady()) {
-            safeCallback(null)
-            return
-        }
-
-        var bitmap: Bitmap? = null
-        try {
-            bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-            val h = Handler(context.mainLooper)
-
-            PixelCopy.request(
-                this,
-                bitmap,
-                { copyResult ->
-                    if (copyResult == PixelCopy.SUCCESS) {
-                        safeCallback(bitmap)
-                    } else {
-                        try { bitmap.recycle() } catch (_: Throwable) {}
-                        Log.w(TAG, "PixelCopy returned status: $copyResult")
-                        safeCallback(null)
-                    }
-                },
-                h
-            )
-        } catch (e: Exception) {
-            try { bitmap?.recycle() } catch (_: Throwable) {}
-            Log.e(TAG, "Snapshot capture error: ${e.message}")
-            safeCallback(null)
-        }
+        post { onCaptured(null) }
     }
 }

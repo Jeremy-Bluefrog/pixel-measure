@@ -27,6 +27,7 @@ import com.example.logic.PixelPerformanceMonitor
 import com.example.logic.PixelThermalPolicy
 import com.example.logic.ThermalTier
 import com.example.logic.TranslationManager
+import com.example.logic.ai.*
 import com.example.logic.ar.*
 import com.example.logic.sensor.SensorCorrectionTelemetry
 import com.example.logic.sensor.SensorFusionCorrectionEngine
@@ -41,6 +42,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.*
 
@@ -83,6 +85,17 @@ data class GuidedCalibrationState(
 ) {
     val isActive: Boolean get() = step != CalibrationStep.INACTIVE
 }
+
+data class AiAreaVertexUiState(
+    val isProcessing: Boolean = false,
+    val vertexCount: Int = 0,
+    val wasSelfIntersectionRepaired: Boolean = false,
+    val postProjectionResidualMm: Double = 0.0,
+    val selectedVertexIndex: Int = -1,
+    val fittedPlane: Plane3D? = null,
+    val statusMessage: String? = null,
+    val errorMessage: String? = null
+)
 
 /**
  * Modern, clean ViewModel managing AR measurements, sensor fusion,
@@ -309,6 +322,30 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
     val arSession: Session? get() = modernArEngine.session
     val arCoreStatus = modernArEngine.arCoreStatus
     val arCoreStatusMessage = modernArEngine.arCoreStatusMessage
+
+    // On-device AI Model Repository, Inference Host, and Phase 1 Surround Volume Engine
+    val aiModelRepository: AiModelRepository = AiModelRepository.create(app)
+    val aiModelState: StateFlow<AiModelRepositoryState> = aiModelRepository.state
+    val onDemandInferenceHost: OnDemandInferenceHost = OnDemandInferenceHost()
+    val inferenceHostState: StateFlow<InferenceHostState> = onDemandInferenceHost.state
+
+    private val surroundVolumeEngine = SurroundMeshVolumeEngine()
+    private val _surroundVolumeState = MutableStateFlow(surroundVolumeEngine.currentState())
+    val surroundVolumeState: StateFlow<SurroundVolumeState> = _surroundVolumeState.asStateFlow()
+
+    private val _surroundVolumeResult = MutableStateFlow<SurroundVolumeResult?>(null)
+    val surroundVolumeResult: StateFlow<SurroundVolumeResult?> = _surroundVolumeResult.asStateFlow()
+
+    private val _isReconstructingSurroundVolume = MutableStateFlow(false)
+    val isReconstructingSurroundVolume: StateFlow<Boolean> = _isReconstructingSurroundVolume.asStateFlow()
+
+    private val _aiAreaVertexState = MutableStateFlow(AiAreaVertexUiState())
+    val aiAreaVertexState: StateFlow<AiAreaVertexUiState> = _aiAreaVertexState.asStateFlow()
+
+    @Volatile
+    private var latestCameraWorldPos: Point3D = Point3D(0.0, 0.0, 0.0, isArPrecision = false)
+    @Volatile
+    private var latestPointCloudSamples: List<Point3D> = emptyList()
 
     private var hasCheckedArCore = false
     private val arInitMutex = kotlinx.coroutines.sync.Mutex()
@@ -1710,6 +1747,17 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
         try {
             prefs.registerOnSharedPreferenceChangeListener(prefChangeListener)
         } catch (_: Throwable) {}
+
+        // Restore persisted AI engine mode & populate repository catalog
+        val savedAiModeName = prefs.getString("ai_engine_mode", null)
+        val initialAiMode = savedAiModeName?.let {
+            runCatching { AiEngineMode.valueOf(it) }.getOrNull()
+        }
+        viewModelScope.launch {
+            if (initialAiMode != null) {
+                aiModelRepository.selectEngineMode(initialAiMode)
+            }
+        }
     }
 
     /**
@@ -1841,6 +1889,16 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
             )
             _autoBatteryProfileEnabled.value = prefs.getBoolean("auto_battery_profile", true)
             _currentAppliedProfile.value = prefs.getString("current_applied_profile", "BALANCED") ?: "BALANCED"
+
+            val diskAiModeName = prefs.getString("ai_engine_mode", null)
+            if (!diskAiModeName.isNullOrBlank()) {
+                val parsedAiMode = runCatching { AiEngineMode.valueOf(diskAiModeName) }.getOrNull()
+                if (parsedAiMode != null && parsedAiMode != aiModelState.value.activeEngineMode) {
+                    viewModelScope.launch {
+                        aiModelRepository.selectEngineMode(parsedAiMode)
+                    }
+                }
+            }
         } finally {
             isSyncingPrefsFromDisk = false
         }
@@ -1858,6 +1916,17 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
             highDef = highDefinitionQualityEnabled.value,
             maxFps = policy.targetFps
         )
+        val isLightReady = aiModelState.value.models.values.any {
+            it.remoteEntry?.tier == AiModelTier.LIGHT_FAST && it.downloadState is ModelDownloadState.Ready
+        }
+        viewModelScope.launch {
+            val action = onDemandInferenceHost.onThermalPolicyChanged(policy, isLightReady)
+            if (action.releasedHeavySession && aiModelState.value.activeEngineMode == AiEngineMode.PRECISION_HEAVY) {
+                aiModelRepository.selectEngineMode(action.recommendedMode)
+                prefs.edit().putString("ai_engine_mode", action.recommendedMode.name).apply()
+                action.message?.let { _toastMessage.tryEmit(it) }
+            }
+        }
         if (policy.forceDisableTorch && _isTorchOn.value) {
             mainHandler.post {
                 turnOffTorch(app)
@@ -2505,6 +2574,35 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
         }
         if (_surfaceTypeAtCenter.value != data.surfaceTypeAtCenter) _surfaceTypeAtCenter.value = data.surfaceTypeAtCenter
         _lightIntensity.value = data.lightIntensity
+        latestCameraWorldPos = Point3D(
+            x = data.cameraPoseX.toDouble(),
+            y = data.cameraPoseY.toDouble(),
+            z = data.cameraPoseZ.toDouble(),
+            isArPrecision = data.trackingState == TrackingState.TRACKING
+        )
+        val cloud = data.pointCloud
+        if (cloud != null && cloud.size >= 4) {
+            val sampled = ArrayList<Point3D>(minOf(64, cloud.size / 4))
+            val step = maxOf(1, (cloud.size / 4) / 64) * 4
+            var idx = 0
+            while (idx + 3 < cloud.size) {
+                val conf = cloud[idx + 3]
+                if (conf >= 0.2f) {
+                    sampled.add(
+                        Point3D(
+                            x = cloud[idx].toDouble(),
+                            y = cloud[idx + 1].toDouble(),
+                            z = cloud[idx + 2].toDouble(),
+                            isArPrecision = true
+                        )
+                    )
+                }
+                idx += step
+            }
+            if (sampled.isNotEmpty()) {
+                latestPointCloudSamples = sampled
+            }
+        }
         
         // Filter tracking stability updates: prevent high-frequency StateFlow emissions on subtle float jitter
         val oldStab = _trackingStability.value
@@ -2801,6 +2899,10 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
         _surfaceQuality.value = ArSurfaceQuality()
         sensorCorrectionEngine.resetBurstAveraging()
         modernArEngine.resetTemporalDepthBuffer()
+        surroundVolumeEngine.reset()
+        _surroundVolumeState.value = surroundVolumeEngine.currentState()
+        _surroundVolumeResult.value = null
+        _aiAreaVertexState.value = AiAreaVertexUiState()
         triggerHapticFeedback()
     }
 
@@ -3232,8 +3334,13 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
                     Triple(height, "HEIGHT", trFmt("vm_rec_height_fmt", formatLength(height, unit), timeStr))
                 }
                 "VOLUME" -> {
-                    val box = calculateBoundingBox()
-                    Triple(box.volume, "VOLUME", trFmt("vm_rec_vol_fmt", formatVolume(box.volume, unit), timeStr))
+                    val meshVol = _surroundVolumeResult.value?.takeIf { it.success }
+                    if (meshVol != null) {
+                        Triple(meshVol.volumeCubicMeters, "VOLUME", trFmt("vm_rec_vol_fmt", formatVolume(meshVol.volumeCubicMeters, unit), timeStr))
+                    } else {
+                        val box = calculateBoundingBox()
+                        Triple(box.volume, "VOLUME", trFmt("vm_rec_vol_fmt", formatVolume(box.volume, unit), timeStr))
+                    }
                 }
                 "CIRCLE" -> {
                     val circle = calculateCircle()
@@ -3304,7 +3411,10 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
         return when (effectiveType) {
             "AREA" -> formatArea(calculatePolygonArea(), unit)
             "HEIGHT" -> formatLength(calculateVerticalHeight(), unit)
-            "VOLUME" -> formatVolume(calculateBoundingBox().volume, unit)
+            "VOLUME" -> {
+                val meshVol = _surroundVolumeResult.value?.takeIf { it.success }?.volumeCubicMeters
+                formatVolume(meshVol ?: calculateBoundingBox().volume, unit)
+            }
             "CIRCLE" -> trFmt("ar_summary_diam_fmt", formatLength(calculateCircle()?.diameter ?: 0.0, unit))
             "ANGLE" -> "${Math.round(calculateAngle())}°"
             else -> formatLength(calculateTotalDistance(), unit)
@@ -3479,6 +3589,418 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // =========================================================================
+    // AI Model Repository, Inference Host, Area AI Vertices & Surround Volume
+    // =========================================================================
+
+    fun refreshAiModelManifest() {
+        viewModelScope.launch {
+            aiModelRepository.refreshManifest()
+        }
+    }
+
+    fun updateAiManifestUrl(newUrl: String) {
+        viewModelScope.launch {
+            val res = aiModelRepository.setManifestUrl(newUrl)
+            if (res.isFailure) {
+                res.exceptionOrNull()?.message?.let { _toastMessage.tryEmit(it) }
+            } else {
+                aiModelRepository.refreshManifest()
+            }
+        }
+    }
+
+    fun downloadAiModel(modelId: String) {
+        viewModelScope.launch {
+            val result = aiModelRepository.downloadOrUpdateModel(modelId)
+            result.onFailure { err ->
+                err.message?.let { _toastMessage.tryEmit(it) }
+            }
+        }
+    }
+
+    fun cancelAiModelDownload(modelId: String) {
+        aiModelRepository.cancelDownload(modelId)
+    }
+
+    fun deleteAiModel(modelId: String) {
+        viewModelScope.launch {
+            aiModelRepository.deleteModel(modelId)
+        }
+    }
+
+    fun selectAiEngineMode(mode: AiEngineMode) {
+        viewModelScope.launch {
+            val selected = aiModelRepository.selectEngineMode(mode)
+            prefs.edit().putString("ai_engine_mode", selected.name).apply()
+            triggerHapticFeedback(HapticType.CLICK)
+        }
+    }
+
+    fun getInstalledModelsTotalBytes(): Long = aiModelRepository.getTotalInstalledBytes()
+
+    private fun resolveActiveSupportingPlane(anchorHint: Point3D?): Plane3D {
+        activeAreaPlanePose?.let { pose ->
+            val yAxis = pose.yAxis
+            return Plane3D(
+                px = pose.tx().toDouble(),
+                py = pose.ty().toDouble(),
+                pz = pose.tz().toDouble(),
+                nx = yAxis[0].toDouble(),
+                ny = yAxis[1].toDouble(),
+                nz = yAxis[2].toDouble()
+            )
+        }
+        val trackedPlane = _detectedPlanes.value.firstOrNull { it.isTracking }
+        if (trackedPlane != null) {
+            val pose = trackedPlane.centerPose
+            val yAxis = pose.yAxis
+            return Plane3D(
+                px = pose.tx().toDouble(),
+                py = pose.ty().toDouble(),
+                pz = pose.tz().toDouble(),
+                nx = yAxis[0].toDouble(),
+                ny = yAxis[1].toDouble(),
+                nz = yAxis[2].toDouble()
+            )
+        }
+        val ref = anchorHint ?: _liveTargetPoint.value ?: Point3D(0.0, -0.45, -1.2, isArPrecision = false)
+        return Plane3D(ref.x, ref.y, ref.z, 0.0, 1.0, 0.0)
+    }
+
+    /**
+     * Runs AI-assisted contour vertex proposal in Area mode (`subMode == 1`).
+     * Enforces the strict invariant: AI proposes contour/mask vertices only;
+     * [AreaAiVertexProcessor] cleans & projects onto one shared plane and area is
+     * always calculated deterministically via [ArMath.polygonArea].
+     */
+    fun generateAiAreaVertices(
+        maskOverride: FloatArray? = null,
+        maskWidth: Int = 64,
+        maskHeight: Int = 64,
+        projectFnOverride: ((PixelPoint2D) -> Point3D?)? = null
+    ) {
+        if (_aiAreaVertexState.value.isProcessing) return
+        viewModelScope.launch {
+            _aiAreaVertexState.update { it.copy(isProcessing = true, errorMessage = null) }
+            try {
+                val targetRef = _liveTargetPoint.value
+                    ?: getCapturedPointsSnapshot().firstOrNull()
+                    ?: Point3D(0.0, -0.45, -1.2, isArPrecision = false)
+                val refPlane = resolveActiveSupportingPlane(targetRef)
+
+                val existingSnap = getCapturedPointsSnapshot()
+                val projector: (PixelPoint2D) -> Point3D? = projectFnOverride ?: { px ->
+                    val w = displayWidth.coerceAtLeast(1)
+                    val h = displayHeight.coerceAtLeast(1)
+                    val viewM = _viewMatrix.value
+                    val projM = _projectionMatrix.value
+                    val ray = if (ArMath.isMatrixValid(viewM) && ArMath.isMatrixValid(projM)) {
+                        val scaledX = (px.x.toDouble() / maskWidth.coerceAtLeast(1)) * w
+                        val scaledY = (px.y.toDouble() / maskHeight.coerceAtLeast(1)) * h
+                        SurroundCameraHelper.pixelToWorldRay(scaledX, scaledY, viewM, projM, w, h)
+                    } else null
+
+                    if (ray != null) {
+                        val (origin, dir) = ray
+                        val denom = dir.x * refPlane.nx + dir.y * refPlane.ny + dir.z * refPlane.nz
+                        if (abs(denom) > 1e-4) {
+                            val num = (refPlane.px - origin.x) * refPlane.nx +
+                                (refPlane.py - origin.y) * refPlane.ny +
+                                (refPlane.pz - origin.z) * refPlane.nz
+                            val t = num / denom
+                            if (t in 0.15..12.0) {
+                                Point3D(
+                                    x = origin.x + dir.x * t,
+                                    y = origin.y + dir.y * t,
+                                    z = origin.z + dir.z * t,
+                                    isArPrecision = targetRef.isArPrecision
+                                )
+                            } else null
+                        } else null
+                    } else {
+                        val halfSpan = 0.25
+                        val nxNorm = (px.x / maskWidth.coerceAtLeast(1)) - 0.5f
+                        val nyNorm = (px.y / maskHeight.coerceAtLeast(1)) - 0.5f
+                        refPlane.projectPoint(
+                            Point3D(
+                                x = targetRef.x + nxNorm * halfSpan * 2.0,
+                                y = targetRef.y,
+                                z = targetRef.z + nyNorm * halfSpan * 2.0,
+                                isArPrecision = targetRef.isArPrecision
+                            )
+                        )
+                    }
+                }
+
+                val result = withContext(Dispatchers.Default) {
+                    if (maskOverride != null) {
+                        AreaAiVertexProcessor.processMaskToCoplanarVertices(
+                            mask = maskOverride,
+                            width = maskWidth,
+                            height = maskHeight,
+                            referencePlane = refPlane,
+                            projectTo3D = projector
+                        )
+                    } else {
+                        val trackedPlane = _detectedPlanes.value.firstOrNull { it.isTracking && it.polygonVertices.size >= 6 }
+                        if (trackedPlane != null && projectFnOverride == null) {
+                            val rawPlanePts = ArrayList<Point3D>(trackedPlane.polygonVertices.size / 2)
+                            val pose = trackedPlane.centerPose
+                            val poly = trackedPlane.polygonVertices
+                            var i = 0
+                            while (i + 1 < poly.size) {
+                                val world = pose.transformPoint(floatArrayOf(poly[i], 0f, poly[i + 1]))
+                                rawPlanePts.add(
+                                    Point3D(
+                                        x = world[0].toDouble(),
+                                        y = world[1].toDouble(),
+                                        z = world[2].toDouble(),
+                                        isArPrecision = true
+                                    )
+                                )
+                                i += 2
+                            }
+                            AreaAiVertexProcessor.projectPointsToCoplanarSimpleCcw3D(
+                                rawPoints3D = rawPlanePts,
+                                referencePlane = refPlane
+                            )
+                        } else if (existingSnap.size >= 3 && projectFnOverride == null) {
+                            AreaAiVertexProcessor.projectPointsToCoplanarSimpleCcw3D(
+                                rawPoints3D = existingSnap,
+                                referencePlane = refPlane
+                            )
+                        } else {
+                            // Propose centered region contour via Screen->Plane ray projection (never computes area via AI)
+                            val wF = maskWidth.toFloat()
+                            val hF = maskHeight.toFloat()
+                            val defaultContour = listOf(
+                                PixelPoint2D(wF * 0.28f, hF * 0.30f),
+                                PixelPoint2D(wF * 0.72f, hF * 0.30f),
+                                PixelPoint2D(wF * 0.72f, hF * 0.70f),
+                                PixelPoint2D(wF * 0.28f, hF * 0.70f)
+                            )
+                            AreaAiVertexProcessor.process2DContourToCoplanarVertices(
+                                rawContour2D = defaultContour,
+                                canvasExtentPx = maxOf(wF, hF),
+                                referencePlane = refPlane,
+                                projectTo3D = projector
+                            )
+                        }
+                    }
+                }
+
+                if (!result.success || result.points3D.size < 3) {
+                    _aiAreaVertexState.value = AiAreaVertexUiState(
+                        isProcessing = false,
+                        errorMessage = result.warningMessage ?: tr("vm_toast_no_plane")
+                    )
+                    return@launch
+                }
+
+                val labeled = result.points3D.mapIndexed { idx, p ->
+                    val charCode = ('A'.code + (idx % 26)).toChar()
+                    p.copy(label = trFmt("vm_pt_vertex_fmt", idx + 1, charCode.toString()))
+                }
+
+                synchronized(pointsLock) {
+                    saveUndoState(stripAnchors = true)
+                    capturedPoints.forEach { old -> try { old.anchor?.detach() } catch (_: Throwable) {} }
+                    capturedPoints.clear()
+                    capturedPoints.addAll(labeled)
+                    updateCapturedPointsSnapshotCache()
+                }
+                _isMeasurementAvailable.value = true
+                _aiAreaVertexState.value = AiAreaVertexUiState(
+                    isProcessing = false,
+                    vertexCount = labeled.size,
+                    wasSelfIntersectionRepaired = result.wasSelfIntersectionRepaired,
+                    postProjectionResidualMm = result.postProjectionMaxResidualMeters * 1000.0,
+                    selectedVertexIndex = 0,
+                    fittedPlane = result.fittedPlane,
+                    statusMessage = trFmt("area_ai_coplanar_badge_fmt", labeled.size),
+                    errorMessage = result.warningMessage
+                )
+                triggerHapticFeedback(HapticType.HEAVY)
+            } catch (t: Throwable) {
+                _aiAreaVertexState.value = AiAreaVertexUiState(
+                    isProcessing = false,
+                    errorMessage = t.localizedMessage ?: "Vertex generation failed"
+                )
+            }
+        }
+    }
+
+    fun selectAreaVertexForNudge(index: Int) {
+        val count = getCapturedPointsSnapshot().size
+        if (index in 0 until count) {
+            _aiAreaVertexState.update { it.copy(selectedVertexIndex = index) }
+        }
+    }
+
+    fun nudgeSelectedAreaVertex(deltaU: Double, deltaV: Double) {
+        val snap = getCapturedPointsSnapshot()
+        if (snap.size < 3) return
+        val idx = _aiAreaVertexState.value.selectedVertexIndex.coerceIn(0, snap.lastIndex)
+        val plane = _aiAreaVertexState.value.fittedPlane ?: resolveActiveSupportingPlane(snap.first())
+        val basis = com.example.logic.ar.buildRightHandedBasis(plane)
+        val cur = snap[idx]
+        val proposed = Point3D(
+            x = cur.x + basis.ux * deltaU + basis.wx * deltaV,
+            y = cur.y + basis.uy * deltaU + basis.wy * deltaV,
+            z = cur.z + basis.uz * deltaU + basis.wz * deltaV,
+            isArPrecision = cur.isArPrecision,
+            label = cur.label
+        )
+        val updated = AreaAiVertexProcessor.adjustVertex(
+            points3D = snap,
+            index = idx,
+            newPosition = proposed,
+            fittedPlane = plane
+        )
+        synchronized(pointsLock) {
+            saveUndoState(stripAnchors = true)
+            capturedPoints.clear()
+            capturedPoints.addAll(updated)
+            updateCapturedPointsSnapshotCache()
+        }
+        triggerHapticFeedback(HapticType.SNAP)
+    }
+
+    // -------------------------------------------------------------------------
+    // Phase 1 Surround 3D Mesh Volume Capture & Reconstruction (SubMode == 3)
+    // -------------------------------------------------------------------------
+
+    fun lockSurroundVolumeCenterAnchor(
+        anchorOverride: Point3D? = null,
+        planeSamplesOverride: List<Point3D>? = null
+    ) {
+        val anchor = anchorOverride
+            ?: _liveTargetPoint.value
+            ?: getCapturedPointsSnapshot().firstOrNull()
+            ?: Point3D(0.0, -0.45, -1.2, isArPrecision = !_isCameraSimulationActive.value)
+
+        val groundSamples = planeSamplesOverride ?: buildList {
+            _detectedPlanes.value.filter { it.isTracking }.forEach { plane ->
+                val pose = plane.centerPose
+                add(Point3D(pose.tx().toDouble(), pose.ty().toDouble(), pose.tz().toDouble(), isArPrecision = true))
+                val poly = plane.polygonVertices
+                var i = 0
+                while (i + 1 < poly.size && size < 48) {
+                    val w = pose.transformPoint(floatArrayOf(poly[i], 0f, poly[i + 1]))
+                    add(Point3D(w[0].toDouble(), w[1].toDouble(), w[2].toDouble(), isArPrecision = true))
+                    i += 2
+                }
+            }
+            if (isEmpty()) {
+                addAll(latestPointCloudSamples.filter { abs(it.y - anchor.y) < 0.08 })
+            }
+        }
+
+        val state = surroundVolumeEngine.lockCenterAnchor(
+            anchor = anchor,
+            supportingPlaneSamples = groundSamples
+        )
+        _surroundVolumeState.value = state
+        _surroundVolumeResult.value = null
+        triggerHapticFeedback(HapticType.HEAVY)
+    }
+
+    fun captureSurroundVolumeKeyframe(
+        depthPointsOverride: List<Point3D>? = null,
+        maskOverride: FloatArray? = null,
+        lightOverride: Float? = null,
+        isTrackingNormalOverride: Boolean? = null,
+        driftMetersOverride: Double? = null,
+        viewMatrixOverride: FloatArray? = null,
+        projectionMatrixOverride: FloatArray? = null,
+        cameraPositionOverride: Point3D? = null
+    ): SurroundCaptureStatus {
+        val viewM = (viewMatrixOverride ?: _viewMatrix.value).copyOf()
+        val projM = (projectionMatrixOverride ?: _projectionMatrix.value).copyOf()
+        val camPos = cameraPositionOverride ?: if (ArMath.isMatrixValid(viewM)) {
+            val cx = -(viewM[0] * viewM[12] + viewM[1] * viewM[13] + viewM[2] * viewM[14]).toDouble()
+            val cy = -(viewM[4] * viewM[12] + viewM[5] * viewM[13] + viewM[6] * viewM[14]).toDouble()
+            val cz = -(viewM[8] * viewM[12] + viewM[9] * viewM[13] + viewM[10] * viewM[14]).toDouble()
+            Point3D(cx, cy, cz, isArPrecision = true)
+        } else {
+            latestCameraWorldPos
+        }
+
+        val anchor = surroundVolumeEngine.currentState().centerAnchor ?: _liveTargetPoint.value
+        val depthPts = depthPointsOverride ?: if (latestPointCloudSamples.isNotEmpty()) {
+            latestPointCloudSamples
+        } else if (anchor != null) {
+            listOf(
+                anchor.copy(y = anchor.y + 0.05),
+                anchor.copy(x = anchor.x - 0.10, y = anchor.y + 0.14, z = anchor.z - 0.10),
+                anchor.copy(x = anchor.x + 0.10, y = anchor.y + 0.14, z = anchor.z + 0.10)
+            )
+        } else {
+            emptyList()
+        }
+
+        val stability = _trackingStability.value
+        val trackingOk = isTrackingNormalOverride ?: (
+            (_arTrackingState.value == TrackingState.TRACKING && stability.level != StabilityLevel.POOR) ||
+                _isCameraSimulationActive.value
+            )
+        val driftMeters = driftMetersOverride ?: if (stability.isDriftRisk) 0.06 else 0.005
+        val light = lightOverride ?: _lightIntensity.value
+
+        val frameId = "kf_${System.currentTimeMillis()}"
+        val keyframe = SurroundKeyframe(
+            id = frameId,
+            cameraPosition = camPos,
+            viewMatrix = if (ArMath.isMatrixValid(viewM)) viewM else FloatArray(16).apply { this[0] = 1f; this[5] = 1f; this[10] = 1f; this[15] = 1f },
+            projectionMatrix = if (ArMath.isMatrixValid(projM)) projM else FloatArray(16).apply { this[0] = 1.73f; this[5] = 1.73f; this[10] = -1.005f; this[11] = -1f; this[14] = -0.1f },
+            imageWidth = displayWidth.coerceAtLeast(320),
+            imageHeight = displayHeight.coerceAtLeast(240),
+            foregroundMask = maskOverride,
+            depthPointsWorld = depthPts,
+            lightIntensity = light,
+            isTrackingNormal = trackingOk,
+            anchorDriftMeters = driftMeters
+        )
+        val status = surroundVolumeEngine.addKeyframe(keyframe)
+        _surroundVolumeState.value = surroundVolumeEngine.currentState()
+        triggerHapticFeedback(if (status.accepted) HapticType.CLICK else HapticType.SNAP)
+        if (!status.accepted) {
+            _toastMessage.tryEmit(status.guidanceMessage)
+        }
+        return status
+    }
+
+    fun reconstructSurroundVolumeMesh() {
+        if (_isReconstructingSurroundVolume.value) return
+        viewModelScope.launch {
+            _isReconstructingSurroundVolume.value = true
+            try {
+                val scale = scaleCalibrationFactor.value.toDouble()
+                val res = withContext(Dispatchers.Default) {
+                    surroundVolumeEngine.reconstructVolume(scaleCalibrationFactor = scale)
+                }
+                _surroundVolumeResult.value = res
+                _surroundVolumeState.value = surroundVolumeEngine.currentState()
+                if (res.success && res.wireframeCorners.size >= 2) {
+                    _isMeasurementAvailable.value = true
+                    triggerHapticFeedback(HapticType.DOUBLE)
+                } else {
+                    _toastMessage.tryEmit(res.message)
+                }
+            } finally {
+                _isReconstructingSurroundVolume.value = false
+            }
+        }
+    }
+
+    fun resetSurroundVolume() {
+        surroundVolumeEngine.reset()
+        _surroundVolumeState.value = surroundVolumeEngine.currentState()
+        _surroundVolumeResult.value = null
+        triggerHapticFeedback(HapticType.CLICK)
+    }
+
     fun onResume() {
         syncWithSystemLocale()
         syncAllPreferencesFromDisk(consumePendingWelcome = true)
@@ -3529,6 +4051,7 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
             undoStack.clear()
             updateCapturedPointsSnapshotCache()
         }
+        onDemandInferenceHost.close()
         vulkanGraphicsPipeline.release()
         modernArEngine.pause()
         try {

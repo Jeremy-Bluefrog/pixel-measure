@@ -42,6 +42,7 @@ firebaseBom = "34.12.0"
 secretsGradlePlugin = "2.0.1"
 window = "1.3.0"
 material3Adaptive = "1.0.0"
+onnxruntimeAndroid = "1.23.2"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -98,6 +99,7 @@ kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 retrofit-converter-serialization = { group = "com.squareup.retrofit2", name = "converter-kotlinx-serialization", version.ref = "converterSerialization" }
 arcore = { group = "com.google.ar", name = "core", version = "1.54.0" }
 arsceneview = { group = "io.github.sceneview", name = "arsceneview", version = "2.2.1" }
+onnxruntime-android = { group = "com.microsoft.onnxruntime", name = "onnxruntime-android", version.ref = "onnxruntimeAndroid" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

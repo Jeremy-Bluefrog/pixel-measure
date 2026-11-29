@@ -1,0 +1,63 @@
+{
+  "manifest_version": 1,
+  "published_at": "2026-11-28T00:00:00Z",
+  "notes": "Upload this models_manifest.json alongside SHA-256 verified ONNX weights to your HTTPS release endpoint (e.g., GitHub Releases). Replace placeholder sha256 digests and URLs before publishing.",
+  "models": [
+    {
+      "model_id": "yolo11n_seg_int8",
+      "display_name": "YOLO11n-Seg INT8 (輕量快速建點)",
+      "tier": "LIGHT_FAST",
+      "role": "AREA_SEG_LIGHT",
+      "version": "1.0.0",
+      "download_url": "https://github.com/pixel-measure-ai/models/releases/download/v1.0.0/yolo11n-seg-int8.onnx",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "size_bytes": 11534336,
+      "min_app_version": 3,
+      "quantization": "INT8",
+      "opset": 17,
+      "input_shape": [1, 3, 640, 640]
+    },
+    {
+      "model_id": "sam2_1_hiera_tiny_enc",
+      "display_name": "SAM 2.1 Tiny Encoder (精準面積建點)",
+      "tier": "PRECISION_HEAVY",
+      "role": "AREA_SAM_ENCODER",
+      "version": "1.0.0",
+      "download_url": "https://github.com/pixel-measure-ai/models/releases/download/v1.0.0/sam2.1_hiera_tiny_encoder.onnx",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "size_bytes": 116391936,
+      "min_app_version": 3,
+      "quantization": "FP16",
+      "opset": 17,
+      "input_shape": [1, 3, 1024, 1024]
+    },
+    {
+      "model_id": "sam2_1_hiera_tiny_dec",
+      "display_name": "SAM 2.1 Tiny Decoder (精準互動遮罩)",
+      "tier": "PRECISION_HEAVY",
+      "role": "AREA_SAM_DECODER",
+      "version": "1.0.0",
+      "download_url": "https://github.com/pixel-measure-ai/models/releases/download/v1.0.0/sam2.1_hiera_tiny_decoder.onnx",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "size_bytes": 18874368,
+      "min_app_version": 3,
+      "quantization": "FP16",
+      "opset": 17,
+      "input_shape": [1, 256, 64, 64]
+    },
+    {
+      "model_id": "da2_small_q8",
+      "display_name": "Depth Anything V2 Small Q8 (環繞深度融合)",
+      "tier": "PRECISION_HEAVY",
+      "role": "VOLUME_DEPTH",
+      "version": "1.0.0",
+      "download_url": "https://github.com/pixel-measure-ai/models/releases/download/v1.0.0/depth_anything_v2_small_q8.onnx",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "size_bytes": 28626125,
+      "min_app_version": 3,
+      "quantization": "INT8",
+      "opset": 17,
+      "input_shape": [1, 3, 518, 518]
+    }
+  ]
+}

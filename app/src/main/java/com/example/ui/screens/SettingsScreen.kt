@@ -55,6 +55,8 @@ import com.example.ui.viewmodel.MeasureViewModel
 import java.util.Locale
 import kotlin.math.roundToInt
 
+import com.example.logic.ai.AiEngineMode
+
 private enum class SettingsSubPage {
     NONE,
     THEME,
@@ -63,6 +65,7 @@ private enum class SettingsSubPage {
     UNIT,
     VISUAL_STYLE,
     SMART_ASSIST,
+    AI_MODELS,
     CAMERA_QUALITY,
     RULER_EDIT,
     TOOLS_CUSTOM,
@@ -154,6 +157,7 @@ fun SettingsScreen(
     val rulerFontScale by viewModel.rulerFontScale.collectAsStateWithLifecycle()
     val rulerTheme by viewModel.rulerTheme.collectAsStateWithLifecycle()
     val rulerDualUnit by viewModel.rulerDualUnit.collectAsStateWithLifecycle()
+    val aiModelState by viewModel.aiModelState.collectAsStateWithLifecycle()
 
     CompositionLocalProvider(LocalAppLanguage provides currentLanguage) {
     val currentLanguageDisplay = remember(currentLanguage) {
@@ -268,6 +272,27 @@ fun SettingsScreen(
                 keywords = tr("set_kw_assist").split(","),
                 testTag = "settings_row_smart_assist",
                 subPage = SettingsSubPage.SMART_ASSIST
+            ),
+            SettingsRowEntry(
+                id = "ai_models",
+                icon = Icons.Rounded.Memory,
+                title = tr("set_row_ai_title"),
+                subtitle = tr("set_row_ai_sub"),
+                badge = buildString {
+                    append(
+                        when (aiModelState.activeEngineMode) {
+                            AiEngineMode.LIGHT_FAST -> tr("ai_tier_light")
+                            AiEngineMode.PRECISION_HEAVY -> tr("ai_tier_precision")
+                            AiEngineMode.GEOMETRIC_FALLBACK -> tr("ai_tier_geometric")
+                        }
+                    )
+                    if (aiModelState.hasAnyUpdateAvailable) {
+                        append(" · ").append(tr("ai_update_badge"))
+                    }
+                },
+                keywords = tr("set_kw_ai").split(","),
+                testTag = "settings_row_ai_models",
+                subPage = SettingsSubPage.AI_MODELS
             )
         ),
         tr("set_cat_camera_tools") to listOf(
@@ -432,6 +457,10 @@ fun SettingsScreen(
                     viewModel.requestGuidedCalibrationFromSettings()
                     onNavigateBack()
                 },
+                onNavigateBack = { setActiveSubPage(SettingsSubPage.NONE) }
+            )
+            SettingsSubPage.AI_MODELS -> AiModelsSettingsPage(
+                viewModel = viewModel,
                 onNavigateBack = { setActiveSubPage(SettingsSubPage.NONE) }
             )
             SettingsSubPage.CAMERA_QUALITY -> CameraQualityPage(
