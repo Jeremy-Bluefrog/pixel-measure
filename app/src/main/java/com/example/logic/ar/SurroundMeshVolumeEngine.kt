@@ -144,6 +144,7 @@ class SurroundMeshVolumeEngine(
         const val MAX_ANCHOR_DRIFT_METERS = 0.045
     }
 
+    private val stateLock = Any()
     private var centerAnchor: Point3D? = null
     private var supportingPlane: Plane3D? = null
     private var planeBasis: PlaneBasis3D? = null
@@ -155,11 +156,11 @@ class SurroundMeshVolumeEngine(
         guidanceMessage = "請對準物體中心底座點擊，鎖定世界錨點。"
     )
 
-    fun currentState(): SurroundVolumeState = currentState
+    fun currentState(): SurroundVolumeState = synchronized(stateLock) { currentState }
 
-    fun capturedKeyframes(): List<SurroundKeyframe> = keyframes.toList()
+    fun capturedKeyframes(): List<SurroundKeyframe> = synchronized(stateLock) { keyframes.toList() }
 
-    fun reset() {
+    fun reset() = synchronized(stateLock) {
         centerAnchor = null
         supportingPlane = null
         planeBasis = null
@@ -178,10 +179,22 @@ class SurroundMeshVolumeEngine(
         anchor: Point3D,
         supportingPlaneSamples: List<Point3D> = emptyList(),
         planeOverride: Plane3D? = null
-    ): SurroundVolumeState {
+    ): SurroundVolumeState = synchronized(stateLock) {
         keyframes.clear()
         keyframeAnglesDeg.clear()
         keyframeSectors.clear()
+
+        if (!anchor.x.isFinite() || !anchor.y.isFinite() || !anchor.z.isFinite()) {
+            centerAnchor = null
+            supportingPlane = null
+            planeBasis = null
+            currentState = SurroundVolumeState(
+                isTrackingBlocked = true,
+                blockingErrorCode = SurroundVolumeErrorCode.ANCHOR_NOT_LOCKED,
+                guidanceMessage = "中心錨點座標無效，請重新對準物體底座。"
+            )
+            return currentState
+        }
 
         val plane = planeOverride ?: fitSupportingPlaneRansac(
             groundSamples = supportingPlaneSamples,
@@ -212,7 +225,7 @@ class SurroundMeshVolumeEngine(
      * Validates tracking, lighting, and pose drift, updates sector coverage, and stores up to
      * [MAX_KEYFRAMES] surround viewpoints. Rejecting a bad frame preserves previously captured frames.
      */
-    fun addKeyframe(keyframe: SurroundKeyframe): SurroundCaptureStatus {
+    fun addKeyframe(keyframe: SurroundKeyframe): SurroundCaptureStatus = synchronized(stateLock) {
         val anchor = centerAnchor
         val plane = supportingPlane
         val basis = planeBasis
@@ -235,13 +248,14 @@ class SurroundMeshVolumeEngine(
             return status
         }
 
-        if (!keyframe.isTrackingNormal) {
+        val camPos = keyframe.cameraPosition
+        if (!keyframe.isTrackingNormal || !camPos.x.isFinite() || !camPos.y.isFinite() || !camPos.z.isFinite()) {
             return rejectWithGuardrail(
                 errorCode = SurroundVolumeErrorCode.TRACKING_UNSTABLE,
                 message = "AR 追蹤暫時失鎖，請放慢移動速度並對準周遭紋理後繼續補拍。"
             )
         }
-        if (keyframe.lightIntensity < MIN_LIGHT_INTENSITY) {
+        if (!keyframe.lightIntensity.isFinite() || keyframe.lightIntensity < MIN_LIGHT_INTENSITY) {
             return rejectWithGuardrail(
                 errorCode = SurroundVolumeErrorCode.LOW_LIGHT_LOCK,
                 message = "環境光線不足，請增加照明或開啟補光燈後再拍攝此角度。"
@@ -313,50 +327,69 @@ class SurroundMeshVolumeEngine(
      * Executes Phase 1 (or plugged-in Phase 2) watertight mesh reconstruction and volume integration.
      */
     fun reconstructVolume(scaleCalibrationFactor: Double = 1.0): SurroundVolumeResult {
-        val anchor = centerAnchor
-        val plane = supportingPlane
-        if (anchor == null || plane == null) {
-            return SurroundVolumeResult(
-                success = false,
-                phase = reconstructor.phase,
-                errorCode = SurroundVolumeErrorCode.ANCHOR_NOT_LOCKED,
-                message = "尚未鎖定中心錨點與支撐平面。"
-            )
+        val snapshotAnchor: Point3D
+        val snapshotPlane: Plane3D
+        val snapshotKeyframes: List<SurroundKeyframe>
+        val covered: Set<Int>
+        val missing: List<Int>
+        val spanDeg: Double
+
+        synchronized(stateLock) {
+            val anchor = centerAnchor
+            val plane = supportingPlane
+            if (anchor == null || plane == null) {
+                return SurroundVolumeResult(
+                    success = false,
+                    phase = reconstructor.phase,
+                    errorCode = SurroundVolumeErrorCode.ANCHOR_NOT_LOCKED,
+                    message = "尚未鎖定中心錨點與支撐平面。"
+                )
+            }
+
+            covered = keyframeSectors.toSet()
+            missing = (0 until SECTOR_COUNT).filter { it !in covered }
+            spanDeg = computeAngularSpanDeg(keyframeAnglesDeg)
+
+            if (keyframes.size < MIN_REQUIRED_FRAMES) {
+                return SurroundVolumeResult(
+                    success = false,
+                    phase = reconstructor.phase,
+                    angularSpanDeg = spanDeg,
+                    coveredSectors = covered,
+                    missingSectors = missing,
+                    errorCode = SurroundVolumeErrorCode.INSUFFICIENT_FRAMES,
+                    message = "關鍵幀不足（${keyframes.size}/$MIN_REQUIRED_FRAMES 幀），請繞行補拍更多視角。"
+                )
+            }
+
+            if (covered.size < MIN_REQUIRED_SECTORS || spanDeg < MIN_ANGULAR_SPAN_DEG) {
+                return SurroundVolumeResult(
+                    success = false,
+                    phase = reconstructor.phase,
+                    angularSpanDeg = spanDeg,
+                    coveredSectors = covered,
+                    missingSectors = missing,
+                    errorCode = SurroundVolumeErrorCode.INSUFFICIENT_ANGULAR_SPAN,
+                    message = "拍攝視角跨度僅 ${spanDeg.toInt()}°（需涵蓋至少 4 個扇區且 >= 150°），請補拍缺口方位。"
+                )
+            }
+
+            snapshotAnchor = anchor
+            snapshotPlane = plane
+            snapshotKeyframes = keyframes.toList()
         }
 
-        val covered = keyframeSectors.toSet()
-        val missing = (0 until SECTOR_COUNT).filter { it !in covered }
-        val spanDeg = computeAngularSpanDeg(keyframeAnglesDeg)
-
-        if (keyframes.size < MIN_REQUIRED_FRAMES) {
-            return SurroundVolumeResult(
-                success = false,
-                phase = reconstructor.phase,
-                angularSpanDeg = spanDeg,
-                coveredSectors = covered,
-                missingSectors = missing,
-                errorCode = SurroundVolumeErrorCode.INSUFFICIENT_FRAMES,
-                message = "關鍵幀不足（${keyframes.size}/$MIN_REQUIRED_FRAMES 幀），請繞行補拍更多視角。"
-            )
-        }
-
-        if (covered.size < MIN_REQUIRED_SECTORS || spanDeg < MIN_ANGULAR_SPAN_DEG) {
-            return SurroundVolumeResult(
-                success = false,
-                phase = reconstructor.phase,
-                angularSpanDeg = spanDeg,
-                coveredSectors = covered,
-                missingSectors = missing,
-                errorCode = SurroundVolumeErrorCode.INSUFFICIENT_ANGULAR_SPAN,
-                message = "拍攝視角跨度僅 ${spanDeg.toInt()}°（需涵蓋至少 4 個扇區且 >= 150°），請補拍缺口方位。"
-            )
+        val safeScale = if (scaleCalibrationFactor.isFinite() && scaleCalibrationFactor > 0.0) {
+            scaleCalibrationFactor
+        } else {
+            1.0
         }
 
         val result = reconstructor.reconstruct(
-            centerAnchor = anchor,
-            supportingPlane = plane,
-            keyframes = keyframes.toList(),
-            scaleCalibrationFactor = scaleCalibrationFactor
+            centerAnchor = snapshotAnchor,
+            supportingPlane = snapshotPlane,
+            keyframes = snapshotKeyframes,
+            scaleCalibrationFactor = safeScale
         )
 
         return result.copy(
@@ -886,7 +919,7 @@ class Phase1VoxelCarvingReconstructor(
                     }
                 }
             } else if (kf.depthPointsWorld.isNotEmpty()) {
-                val radius = max(2, min(kf.imageWidth, kf.imageHeight) / 48)
+                val radius = max(3, min(kf.imageWidth, kf.imageHeight) / 36)
                 for (pt in kf.depthPointsWorld) {
                     if (!pt.x.isFinite() || !pt.y.isFinite() || !pt.z.isFinite()) continue
                     val (_, h, _) = basis.toLocal(pt)

@@ -30,6 +30,9 @@ class VulkanArSceneView(
 
     companion object {
         private const val TAG = "VulkanArSceneView"
+        private fun isRobolectricEnvironment(): Boolean {
+            return Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
+        }
     }
 
     // Deterministic Lifecycle State Machine & Synchronization
@@ -212,10 +215,12 @@ class VulkanArSceneView(
             }
         }
 
-        try {
-            Choreographer.getInstance().removeFrameCallback(this)
-            Choreographer.getInstance().postFrameCallback(this)
-        } catch (_: Throwable) {}
+        if (!isRobolectricEnvironment()) {
+            try {
+                Choreographer.getInstance().removeFrameCallback(this)
+                Choreographer.getInstance().postFrameCallback(this)
+            } catch (_: Throwable) {}
+        }
     }
 
     private fun stopRenderLoop() {
@@ -314,7 +319,7 @@ class VulkanArSceneView(
             }
         }
 
-        if (!isDestroyed && isRendering && _renderState.get().canRender) {
+        if (!isDestroyed && isRendering && _renderState.get().canRender && !isRobolectricEnvironment()) {
             Choreographer.getInstance().postFrameCallback(this)
         }
     }

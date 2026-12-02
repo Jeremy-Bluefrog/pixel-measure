@@ -333,7 +333,14 @@ class AiModelRepository(
         val safeId = sanitizeModelId(modelId) ?: return
         activeCalls[safeId]?.cancel()
         activeDownloadJobs[safeId]?.cancel()
-        partFileFor(safeId).delete()
+        runCatching { partFileFor(safeId).delete() }
+    }
+
+    fun cancelAllDownloads() {
+        val ids = (activeCalls.keys + activeDownloadJobs.keys).toSet()
+        for (id in ids) {
+            cancelDownload(id)
+        }
     }
 
     suspend fun deleteModel(modelId: String): Unit = withContext(ioDispatcher) {
@@ -351,7 +358,10 @@ class AiModelRepository(
         }
     }
 
-    suspend fun selectEngineMode(mode: AiEngineMode): AiEngineMode = withContext(ioDispatcher) {
+    suspend fun selectEngineMode(
+        mode: AiEngineMode,
+        quietIfMissing: Boolean = false
+    ): AiEngineMode = withContext(ioDispatcher) {
         stateMutex.withLock {
             val resolved = when (mode) {
                 AiEngineMode.GEOMETRIC_FALLBACK -> AiEngineMode.GEOMETRIC_FALLBACK
@@ -373,7 +383,10 @@ class AiModelRepository(
             _state.update {
                 it.copy(
                     activeEngineMode = resolved,
-                    fallbackBannerMessage = if (resolved == AiEngineMode.GEOMETRIC_FALLBACK && mode != AiEngineMode.GEOMETRIC_FALLBACK) {
+                    fallbackBannerMessage = if (!quietIfMissing &&
+                        resolved == AiEngineMode.GEOMETRIC_FALLBACK &&
+                        mode != AiEngineMode.GEOMETRIC_FALLBACK
+                    ) {
                         "所需端側模型尚未下載或未通過驗證，已切換至幾何備援模式。"
                     } else {
                         null
@@ -844,13 +857,17 @@ class AiModelRepository(
             manifestUrl: String = DEFAULT_MANIFEST_URL,
             callFactory: Call.Factory = defaultOkHttpClient()
         ): AiModelRepository {
-            val modelsDir = File(context.filesDir, "ai_models").apply { mkdirs() }
+            val modelsDir = File(context.filesDir, "ai_models").apply {
+                runCatching { mkdirs() }
+            }
             return AiModelRepository(
                 modelsRootDir = modelsDir,
                 currentAppVersionCode = BuildConfig.VERSION_CODE,
                 availableBytesProvider = {
-                    val stat = StatFs(modelsDir.absolutePath)
-                    stat.availableBytes
+                    runCatching {
+                        val stat = StatFs(modelsDir.absolutePath)
+                        stat.availableBytes
+                    }.getOrDefault(0L)
                 },
                 callFactory = callFactory,
                 initialManifestUrl = manifestUrl

@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.logic.TranslationManager
 import com.example.logic.ar.ArMath
+import com.example.logic.ar.buildRightHandedBasis
 import com.example.ui.i18n.LocalAppLanguage
 import com.example.ui.i18n.tr
 import com.example.ui.theme.loadRoundedNativeTypeface
@@ -306,6 +307,7 @@ fun ArMeasurementCanvasOverlay(
     val liveSurfaceNormalState = viewModel.liveSurfaceNormal.collectAsStateWithLifecycle()
     val isSurfaceNormalLockedState = viewModel.isSurfaceNormalLocked.collectAsStateWithLifecycle()
     val surfaceQualityState = viewModel.surfaceQuality.collectAsStateWithLifecycle()
+    val surroundVolumeStateObj = viewModel.surroundVolumeState.collectAsStateWithLifecycle()
     val surroundVolumeResultState = viewModel.surroundVolumeResult.collectAsStateWithLifecycle()
 
     // Low-frequency configuration states
@@ -1191,6 +1193,86 @@ fun ArMeasurementCanvasOverlay(
         // -------------------------------------------------------------
         // 5. 3D BOX / SURROUND MESH VOLUME MODE (SubMode 3 — Zero Heap Allocation)
         // -------------------------------------------------------------
+        val surroundState = surroundVolumeStateObj.value
+        val surroundAnchor = surroundState.centerAnchor
+        if (isBoxMode && surroundAnchor != null) {
+            val planeForRing = surroundState.supportingPlane ?: com.example.logic.ar.Plane3D(
+                px = surroundAnchor.x,
+                py = surroundAnchor.y,
+                pz = surroundAnchor.z,
+                nx = 0.0,
+                ny = 1.0,
+                nz = 0.0
+            )
+            val basis = buildRightHandedBasis(planeForRing)
+            val ringRadiusMeters = 0.24
+            val subSteps = 3
+            val ringStrokePx = (effectiveLineThickness * 0.85f).dp.toPx()
+
+            for (sector in 0 until 8) {
+                val isCovered = sector in surroundState.coveredSectors
+                val segColor = if (isCovered) {
+                    colorTertiary.copy(alpha = 0.88f)
+                } else {
+                    colorPrimary.copy(alpha = 0.28f)
+                }
+                val startDeg = sector * 45.0
+                val stepDeg = 45.0 / subSteps
+                for (s in 0 until subSteps) {
+                    val a0 = Math.toRadians(startDeg + s * stepDeg)
+                    val a1 = Math.toRadians(startDeg + (s + 1) * stepDeg)
+                    val p0World = basis.toWorld(cos(a0) * ringRadiusMeters, 0.002, sin(a0) * ringRadiusMeters)
+                    val p1World = basis.toWorld(cos(a1) * ringRadiusMeters, 0.002, sin(a1) * ringRadiusMeters)
+                    val ok0 = ArMath.projectCoordsToScreen(
+                        p0World.x, p0World.y, p0World.z,
+                        viewMatrix, projectionMatrix, screenW, screenH, tempProjHolder, isHorizontallyMirrored
+                    )
+                    val x0 = tempProjHolder[0]
+                    val y0 = tempProjHolder[1]
+                    val ok1 = ArMath.projectCoordsToScreen(
+                        p1World.x, p1World.y, p1World.z,
+                        viewMatrix, projectionMatrix, screenW, screenH, tempProjHolder2, isHorizontallyMirrored
+                    )
+                    val x1 = tempProjHolder2[0]
+                    val y1 = tempProjHolder2[1]
+                    if (ok0 && ok1) {
+                        drawLine(
+                            color = segColor,
+                            start = Offset(x0, y0),
+                            end = Offset(x1, y1),
+                            strokeWidth = if (isCovered) ringStrokePx * 1.25f else ringStrokePx * 0.75f,
+                            cap = StrokeCap.Round
+                        )
+                    }
+                }
+            }
+
+            if (ArMath.projectCoordsToScreen(
+                    surroundAnchor.x, surroundAnchor.y, surroundAnchor.z,
+                    viewMatrix, projectionMatrix, screenW, screenH, tempProjHolder, isHorizontallyMirrored
+                )
+            ) {
+                val ax = tempProjHolder[0]
+                val ay = tempProjHolder[1]
+                drawCircle(
+                    color = colorTertiary.copy(alpha = 0.30f),
+                    center = Offset(ax, ay),
+                    radius = 16.dp.toPx() * reticlePulseScale.value.coerceIn(0.9f, 1.2f)
+                )
+                drawCircle(
+                    color = colorTertiary,
+                    center = Offset(ax, ay),
+                    radius = 7.dp.toPx(),
+                    style = Stroke(width = 2.5.dp.toPx())
+                )
+                drawCircle(
+                    color = Color.White,
+                    center = Offset(ax, ay),
+                    radius = 3.5.dp.toPx()
+                )
+            }
+        }
+
         val surroundVolRes = surroundVolumeResultState.value
         if (isBoxMode && surroundVolRes != null && surroundVolRes.success && surroundVolRes.wireframeCorners.size == 8) {
             val corners = surroundVolRes.wireframeCorners

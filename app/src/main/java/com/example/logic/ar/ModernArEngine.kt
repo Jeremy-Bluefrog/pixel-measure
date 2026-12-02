@@ -443,7 +443,8 @@ class ModernArEngine(private val context: Context) {
             ArCoreApk.Availability.UNKNOWN_ERROR
         }
         var retries = 0
-        while (availability.isTransient && retries < 5) {
+        val isMainThread = android.os.Looper.myLooper() == android.os.Looper.getMainLooper()
+        while (availability.isTransient && retries < 5 && !isMainThread) {
             retries++
             try {
                 Thread.sleep(150L)

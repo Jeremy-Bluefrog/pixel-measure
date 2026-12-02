@@ -363,7 +363,7 @@ class UiFixesAndNavigationRegressionTest {
 
         // Click Settings -> launches native SettingsActivity via OS Intent instead of in-app overlay
         composeTestRule.onNodeWithTag("top_settings_button").assertIsDisplayed().performClick()
-        composeTestRule.waitForIdle()
+        composeTestRule.mainClock.advanceTimeBy(150)
         Shadows.shadowOf(Looper.getMainLooper()).idle()
 
         val startedIntent = Shadows.shadowOf(app).nextStartedActivity

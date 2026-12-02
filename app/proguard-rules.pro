@@ -28,3 +28,9 @@
 -keep class com.example.ui.viewmodel.MeasureRecord { *; }
 -keep class com.example.data.model.** { *; }
 -keep class com.example.logic.ar.** { *; }
+-keep class com.example.logic.ai.** { *; }
+
+# ONNX Runtime JNI & Java API
+-keep class ai.onnxruntime.** { *; }
+-dontwarn ai.onnxruntime.**
+

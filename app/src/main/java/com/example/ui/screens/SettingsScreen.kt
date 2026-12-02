@@ -941,7 +941,8 @@ private fun SettingsCategoryRow(
             if (!entry.badge.isNullOrBlank()) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.75f)
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.75f),
+                    modifier = Modifier.widthIn(max = 140.dp)
                 ) {
                     Text(
                         text = entry.badge,
@@ -950,7 +951,8 @@ private fun SettingsCategoryRow(
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }

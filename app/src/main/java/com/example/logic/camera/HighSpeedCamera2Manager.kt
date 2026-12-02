@@ -30,7 +30,7 @@ import java.lang.ref.WeakReference
  */
 class HighSpeedCamera2Manager(private val context: Context) {
 
-    private val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+    private val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
     @Volatile
     private var cameraDevice: CameraDevice? = null
     @Volatile
@@ -475,8 +475,9 @@ class HighSpeedCamera2Manager(private val context: Context) {
         startBackgroundThread()
 
         try {
-            val cameraIdList = try { cameraManager.cameraIdList } catch (_: Throwable) { emptyArray() }
-            if (cameraIdList.isEmpty()) {
+            val mgr = cameraManager
+            val cameraIdList = try { mgr?.cameraIdList ?: emptyArray() } catch (_: Throwable) { emptyArray() }
+            if (mgr == null || cameraIdList.isEmpty()) {
                 Log.e(TAG, "No camera available on device, entering simulation fallback mode.")
                 isOpening = false
                 onSessionConfigured?.invoke(false, Size(0, 0))
@@ -500,18 +501,18 @@ class HighSpeedCamera2Manager(private val context: Context) {
             } else {
                 cameraIdList.firstOrNull { id ->
                     try {
-                        cameraManager.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING) == targetFacing
+                        mgr.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING) == targetFacing
                     } catch (_: Throwable) { false }
                 } ?: cameraIdList.firstOrNull { id ->
                     try {
-                        cameraManager.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING) ==
+                        mgr.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING) ==
                                 CameraCharacteristics.LENS_FACING_BACK
                     } catch (_: Throwable) { false }
                 } ?: cameraIdList.first()
             }
 
             activeCameraId = cameraId
-            val characteristics = cameraManager.getCameraCharacteristics(cameraId)
+            val characteristics = mgr.getCameraCharacteristics(cameraId)
             activeCharacteristics = characteristics
             val facing = characteristics.get(CameraCharacteristics.LENS_FACING)
             isFrontFacing = facing == CameraCharacteristics.LENS_FACING_FRONT
@@ -602,7 +603,7 @@ class HighSpeedCamera2Manager(private val context: Context) {
             }
 
             val wrappedCallback = activeSharedCamera?.createARDeviceStateCallback(stateCallback, backgroundHandler) ?: stateCallback
-            cameraManager.openCamera(cameraId, wrappedCallback, backgroundHandler)
+            mgr.openCamera(cameraId, wrappedCallback, backgroundHandler)
 
         } catch (cae: CameraAccessException) {
             isOpening = false

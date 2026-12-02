@@ -112,7 +112,9 @@ class PixelPerformanceMonitor(context: Context) {
     }
 
     private val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-    val isSustainedPerformanceSupported: Boolean = powerManager?.isSustainedPerformanceModeSupported == true
+    val isSustainedPerformanceSupported: Boolean = runCatching {
+        powerManager?.isSustainedPerformanceModeSupported == true
+    }.getOrDefault(false)
     val isPixelDevice: Boolean = isGooglePixelDevice()
 
     @Volatile

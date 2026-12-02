@@ -470,6 +470,53 @@ class AiModelRepositoryTest {
         assertEquals(ModelErrorCode.UNSUPPORTED_ARTIFACT, err.errorCode)
     }
 
+    @Test
+    fun `quietIfMissing suppresses fallback banner on startup while explicit switch reports banner`() = runBlocking {
+        val repoDir = tempFolder.newFolder("models_quiet_switch")
+        val repo = createRepo(repoDir, availableBytes = 1024L * 1024L * 1024L)
+
+        val startupMode = repo.selectEngineMode(AiEngineMode.LIGHT_FAST, quietIfMissing = true)
+        assertEquals(AiEngineMode.GEOMETRIC_FALLBACK, startupMode)
+        assertNull(repo.state.value.fallbackBannerMessage)
+
+        val userMode = repo.selectEngineMode(AiEngineMode.LIGHT_FAST, quietIfMissing = false)
+        assertEquals(AiEngineMode.GEOMETRIC_FALLBACK, userMode)
+        assertNotNull(repo.state.value.fallbackBannerMessage)
+    }
+
+    @Test
+    fun `cancelAllDownloads aborts active download and deletes partial staging files`() = runBlocking {
+        val bytes = ByteArray(256 * 1024) { 11 }
+        weightPayloadBytes = bytes
+        weightServeMode = WeightServeMode.SLOW_FOR_CANCEL
+        manifestJsonResponse = buildSingleModelManifestJson(
+            modelId = "yolo11n_seg_int8",
+            version = "1.0.0",
+            sha256 = sha256Hex(bytes),
+            sizeBytes = bytes.size.toLong()
+        )
+
+        val repoDir = tempFolder.newFolder("models_cancel_all")
+        val repo = createRepo(repoDir, availableBytes = 500L * 1024L * 1024L)
+        assertTrue(repo.refreshManifest().isSuccess)
+
+        val started = CountDownLatch(1)
+        val job = launch(Dispatchers.Default) {
+            started.countDown()
+            try {
+                repo.downloadOrUpdateModel("yolo11n_seg_int8")
+            } catch (_: CancellationException) {
+            }
+        }
+        assertTrue(started.await(2, TimeUnit.SECONDS))
+        Thread.sleep(160)
+        repo.cancelAllDownloads()
+        job.join()
+
+        assertFalse(File(repoDir, "yolo11n_seg_int8.onnx.part").exists())
+        assertNull(repo.getInstalledModelFile("yolo11n_seg_int8"))
+    }
+
     private fun createRepo(dir: File, availableBytes: Long): AiModelRepository {
         return AiModelRepository(
             modelsRootDir = dir,

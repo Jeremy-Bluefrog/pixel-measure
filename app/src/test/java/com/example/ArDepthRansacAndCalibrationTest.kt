@@ -3,6 +3,7 @@ package com.example
 import android.app.Application
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CaptureRequest
+import android.os.Looper
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import com.example.logic.TranslationManager
@@ -284,61 +286,80 @@ class ArDepthRansacAndCalibrationTest {
         )
         var applied = false
 
-        composeTestRule.setContent {
-            MyApplicationTheme(dynamicColor = false) {
-                CompositionLocalProvider(LocalAppLanguage provides "zh-TW") {
-                    GuidedCalibrationOverlayContent(
-                        state = state,
-                        currentScaleFactor = 1.0f,
-                        selectedUnit = "cm",
-                        formatLength = { m, _ -> String.format("%.1f cm", m * 100.0) },
-                        onSelectPreset = {},
-                        onUpdateCustomInput = { txt, unit ->
-                            val v = txt.toDoubleOrNull() ?: 0.0
-                            state = state.copy(
-                                customLengthText = txt,
-                                customUnit = unit,
-                                referenceMeters = if (v in 2.0..500.0) v / 100.0 else 0.0
-                            )
-                        },
-                        onBeginAiming = {},
-                        onRemeasure = {},
-                        onApply = { applied = true },
-                        onResetUnity = {},
-                        onCancel = {}
-                    )
-                }
-            }
+        fun pumpUi(ms: Long = 240L) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            composeTestRule.mainClock.advanceTimeByFrame()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            composeTestRule.mainClock.advanceTimeBy(ms)
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
         }
 
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("calibration_select_dialog").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("calib_start_aiming_button").assertIsNotEnabled()
-        composeTestRule.onNodeWithText(TranslationManager.getString("calib_custom_range_err", "zh-TW")).assertIsDisplayed()
+        composeTestRule.mainClock.autoAdvance = false
+        try {
+            composeTestRule.setContent {
+                MyApplicationTheme(dynamicColor = false) {
+                    CompositionLocalProvider(LocalAppLanguage provides "zh-TW") {
+                        GuidedCalibrationOverlayContent(
+                            state = state,
+                            currentScaleFactor = 1.0f,
+                            selectedUnit = "cm",
+                            formatLength = { m, _ -> String.format("%.1f cm", m * 100.0) },
+                            onSelectPreset = {},
+                            onUpdateCustomInput = { txt, unit ->
+                                val v = txt.toDoubleOrNull() ?: 0.0
+                                state = state.copy(
+                                    customLengthText = txt,
+                                    customUnit = unit,
+                                    referenceMeters = if (v in 2.0..500.0) v / 100.0 else 0.0
+                                )
+                            },
+                            onBeginAiming = {},
+                            onRemeasure = {},
+                            onApply = { applied = true },
+                            onResetUnity = {},
+                            onCancel = {}
+                        )
+                    }
+                }
+            }
 
-        composeTestRule.onNodeWithTag("calib_custom_input").performTextReplacement("21.0")
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("calib_start_aiming_button").assertIsEnabled()
+            pumpUi()
+            composeTestRule.onNodeWithTag("calibration_select_dialog").assertIsDisplayed()
+            composeTestRule.onNodeWithTag("calib_start_aiming_button").assertIsNotEnabled()
+            composeTestRule.onNodeWithText(TranslationManager.getString("calib_custom_range_err", "zh-TW"))
+                .assertIsDisplayed()
 
-        state = state.copy(step = CalibrationStep.AIM_POINT_1, referenceMeters = 0.210)
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("calib_aiming_banner").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("calib_cancel_aiming_button").assertIsDisplayed()
+            composeTestRule.onNodeWithTag("calib_custom_input").performTextReplacement("21.0")
+            pumpUi()
+            composeTestRule.onNodeWithTag("calib_start_aiming_button").assertIsEnabled()
 
-        state = state.copy(
-            step = CalibrationStep.REVIEW_RESULT,
-            referenceMeters = 0.210,
-            rawMeasuredMeters = 0.160,
-            proposedFactor = 1.3125f,
-            clampedFactor = 1.100f,
-            isOutOfRecommendedRange = true,
-            errorPercent = -23.8
-        )
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("calibration_review_dialog").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("calib_out_of_range_warning").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("calib_apply_button").performClick()
-        assertTrue(applied)
+            composeTestRule.runOnUiThread {
+                state = state.copy(step = CalibrationStep.AIM_POINT_1, referenceMeters = 0.210)
+            }
+            pumpUi()
+            composeTestRule.onNodeWithTag("calib_aiming_banner").assertIsDisplayed()
+            composeTestRule.onNodeWithTag("calib_cancel_aiming_button").assertIsDisplayed()
+
+            composeTestRule.runOnUiThread {
+                state = state.copy(
+                    step = CalibrationStep.REVIEW_RESULT,
+                    referenceMeters = 0.210,
+                    rawMeasuredMeters = 0.160,
+                    proposedFactor = 1.3125f,
+                    clampedFactor = 1.100f,
+                    isOutOfRecommendedRange = true,
+                    errorPercent = -23.8
+                )
+            }
+            pumpUi()
+            composeTestRule.onNodeWithTag("calibration_review_dialog").assertIsDisplayed()
+            composeTestRule.onNodeWithTag("calib_out_of_range_warning", useUnmergedTree = true).assertIsDisplayed()
+            composeTestRule.onNodeWithTag("calib_apply_button").performClick()
+            pumpUi()
+            assertTrue(applied)
+        } finally {
+            composeTestRule.mainClock.autoAdvance = true
+        }
     }
 
     @Test

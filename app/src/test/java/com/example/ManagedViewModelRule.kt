@@ -1,7 +1,11 @@
 package com.example
 
 import android.app.Application
+import android.app.LocaleManager
 import android.content.Context
+import android.os.Build
+import android.os.LocaleList
+import android.os.Looper
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
@@ -9,6 +13,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.ui.viewmodel.MeasureViewModel
 import org.junit.rules.TestWatcher
 import org.junit.runner.Description
+import org.robolectric.Shadows
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -27,24 +32,29 @@ class ManagedViewModelRule : TestWatcher() {
     }
 
     override fun starting(description: Description) {
-        clearAppPrefs()
+        clearAppState()
     }
 
     override fun finished(description: Description) {
         store.clear()
-        clearAppPrefs()
+        clearAppState()
+        runCatching { Shadows.shadowOf(Looper.getMainLooper()).idle() }
         if (Snapshot.current.hasPendingChanges()) {
             Snapshot.sendApplyNotifications()
         }
     }
 
-    private fun clearAppPrefs() {
+    private fun clearAppState() {
         runCatching {
             val ctx = ApplicationProvider.getApplicationContext<Context>()
             ctx.getSharedPreferences("measure_app_prefs", Context.MODE_PRIVATE)
                 .edit()
                 .clear()
                 .commit()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val localeManager = ctx.getSystemService(Context.LOCALE_SERVICE) as? LocaleManager
+                localeManager?.applicationLocales = LocaleList.getEmptyLocaleList()
+            }
         }
     }
 }

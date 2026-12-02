@@ -82,7 +82,9 @@ class SettingsActivity : ComponentActivity() {
             }
         }.getOrDefault(false)
         if (isWide) {
-            window.colorMode = android.content.pm.ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
+            runCatching {
+                window.colorMode = android.content.pm.ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
+            }
         }
 
         setContent {

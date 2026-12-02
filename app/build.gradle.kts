@@ -73,7 +73,15 @@ android {
     checkReleaseBuilds = false
     disable += setOf("UnsafeOptInUsageError")
   }
-  testOptions { unitTests { isIncludeAndroidResources = true } }
+  testOptions {
+    unitTests {
+      isIncludeAndroidResources = true
+      all {
+        it.forkEvery = 1L
+        it.maxHeapSize = "1536m"
+      }
+    }
+  }
   packaging {
     jniLibs {
       useLegacyPackaging = false

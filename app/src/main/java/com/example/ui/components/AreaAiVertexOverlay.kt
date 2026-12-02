@@ -16,11 +16,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowLeft
-import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.SquareFoot
 import androidx.compose.material3.Button
@@ -200,10 +200,11 @@ fun AreaAiVertexOverlay(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    val activeChar = ('A'.code + (uiState.selectedVertexIndex % 26)).toChar()
+                    val safeIndex = uiState.selectedVertexIndex.coerceAtLeast(0)
+                    val activeChar = ('A'.code + (safeIndex % 26)).toChar()
                     OutlinedButton(
                         onClick = {
-                            val next = (uiState.selectedVertexIndex + 1) % uiState.vertexCount
+                            val next = (safeIndex + 1) % uiState.vertexCount
                             onSelectVertex(next)
                         },
                         shape = RoundedCornerShape(14.dp),
@@ -228,7 +229,7 @@ fun AreaAiVertexOverlay(
                                 .size(48.dp)
                                 .testTag("area_ai_nudge_left")
                         ) {
-                            Icon(Icons.Rounded.KeyboardArrowLeft, tr("area_ai_nudge_left"))
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, tr("area_ai_nudge_left"))
                         }
                         FilledTonalIconButton(
                             onClick = { onNudgeVertex(0.0, NUDGE_STEP_METERS) },
@@ -252,7 +253,7 @@ fun AreaAiVertexOverlay(
                                 .size(48.dp)
                                 .testTag("area_ai_nudge_right")
                         ) {
-                            Icon(Icons.Rounded.KeyboardArrowRight, tr("area_ai_nudge_right"))
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, tr("area_ai_nudge_right"))
                         }
                     }
                 }

@@ -370,4 +370,96 @@ class SurroundMeshVolumeEngineTest {
         assertTrue(recoveredResult.success)
         assertTrue(recoveredResult.angularSpanDeg >= 150.0)
     }
+
+    @Test
+    fun nonFiniteInputsAreSafelyRejectedWithoutCorruptingState() {
+        val engine = SurroundMeshVolumeEngine()
+
+        // Non-finite anchor should fail safely without locking
+        val badAnchorState = engine.lockCenterAnchor(Point3D(Double.NaN, 0.0, -1.0))
+        assertTrue(badAnchorState.isTrackingBlocked)
+        assertEquals(SurroundVolumeErrorCode.ANCHOR_NOT_LOCKED, badAnchorState.blockingErrorCode)
+        assertEquals(null, badAnchorState.centerAnchor)
+
+        // Lock valid anchor
+        val validAnchor = Point3D(0.0, 0.0, -1.2)
+        val lockedState = engine.lockCenterAnchor(validAnchor)
+        assertFalse(lockedState.isTrackingBlocked)
+        assertEquals(validAnchor, lockedState.centerAnchor)
+
+        val objPts = generateBoxSurfacePoints(0.0, 0.0, -1.2, 0.2, 0.2, 0.2)
+        val baseKf = renderSyntheticBoxKeyframe(
+            id = "kf_valid", camAngleDeg = 0.0, camDist = 0.9, camHeight = 0.3,
+            centerX = 0.0, baseY = 0.0, centerZ = -1.2,
+            sizeX = 0.2, sizeY = 0.2, sizeZ = 0.2, depthPoints = objPts
+        )
+
+        // Non-finite camera position -> TRACKING_UNSTABLE
+        val badCamStatus = engine.addKeyframe(
+            baseKf.copy(cameraPosition = Point3D(Double.POSITIVE_INFINITY, 0.3, -1.2))
+        )
+        assertFalse(badCamStatus.accepted)
+        assertEquals(SurroundVolumeErrorCode.TRACKING_UNSTABLE, badCamStatus.errorCode)
+        assertEquals(0, badCamStatus.frameCount)
+
+        // Non-finite light intensity -> LOW_LIGHT_LOCK
+        val badLightStatus = engine.addKeyframe(
+            baseKf.copy(lightIntensity = Float.NaN)
+        )
+        assertFalse(badLightStatus.accepted)
+        assertEquals(SurroundVolumeErrorCode.LOW_LIGHT_LOCK, badLightStatus.errorCode)
+        assertEquals(0, badLightStatus.frameCount)
+    }
+
+    @Test
+    fun concurrentAccessDoesNotThrowOrCorruptEngineState() {
+        val engine = SurroundMeshVolumeEngine()
+        val anchor = Point3D(0.0, 0.0, -1.2)
+        val objPts = generateBoxSurfacePoints(0.0, 0.0, -1.2, 0.25, 0.25, 0.25)
+        engine.lockCenterAnchor(anchor)
+
+        val errors = java.util.concurrent.CopyOnWriteArrayList<Throwable>()
+        val writerThread = Thread {
+            runCatching {
+                val angles = listOf(0.0, 45.0, 90.0, 135.0, 180.0, 225.0, 270.0, 315.0)
+                for (round in 0 until 20) {
+                    val ang = angles[round % angles.size]
+                    engine.addKeyframe(
+                        renderSyntheticBoxKeyframe(
+                            id = "c_$round",
+                            camAngleDeg = ang,
+                            camDist = 0.95,
+                            camHeight = 0.35,
+                            centerX = 0.0,
+                            baseY = 0.0,
+                            centerZ = -1.2,
+                            sizeX = 0.25,
+                            sizeY = 0.25,
+                            sizeZ = 0.25,
+                            depthPoints = objPts
+                        )
+                    )
+                    if (round == 10) {
+                        engine.reconstructVolume(scaleCalibrationFactor = Double.NaN)
+                    }
+                }
+            }.onFailure { errors.add(it) }
+        }
+        val readerThread = Thread {
+            runCatching {
+                for (i in 0 until 40) {
+                    val st = engine.currentState()
+                    assertTrue(st.frameCount in 0..SurroundMeshVolumeEngine.MAX_KEYFRAMES)
+                    engine.capturedKeyframes()
+                    Thread.sleep(2)
+                }
+            }.onFailure { errors.add(it) }
+        }
+        writerThread.start()
+        readerThread.start()
+        writerThread.join(10_000)
+        readerThread.join(10_000)
+
+        assertTrue("Unexpected concurrency error: $errors", errors.isEmpty())
+    }
 }
