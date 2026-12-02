@@ -15,7 +15,7 @@ android {
   defaultConfig {
     applicationId = "com.aistudio.measureapp.uxcmqp"
     minSdk = 29
-    targetSdk = 37
+    targetSdk = 35
     versionCode = 3
     versionName = "1.2.0"
 

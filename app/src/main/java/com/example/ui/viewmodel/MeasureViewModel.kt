@@ -1749,7 +1749,12 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
                 addAction(android.content.Intent.ACTION_POWER_CONNECTED)
                 addAction(android.content.Intent.ACTION_POWER_DISCONNECTED)
             }
-            app.registerReceiver(batteryReceiver, filter)
+            androidx.core.content.ContextCompat.registerReceiver(
+                app,
+                batteryReceiver,
+                filter,
+                androidx.core.content.ContextCompat.RECEIVER_EXPORTED
+            )
         } catch (e: Exception) {
             Log.e("MeasureViewModel", "Failed to register batteryReceiver", e)
         }
