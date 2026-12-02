@@ -518,7 +518,10 @@ fun ModernArCameraView(
                     }
 
                     // 2. 3D Augmented Overlay Canvas (Planes, Projected Points, Lines, Measurements, Reticle)
-                    ArOverlayPulseHost(viewModel = viewModel)
+                    ArOverlayPulseHost(
+                        viewModel = viewModel,
+                        isPaused = isObscuredByFullscreenOverlay
+                    )
 
                     // 3. Shutter Flash Effect
                     if (isShutterFlash) {
@@ -798,28 +801,40 @@ fun ModernArCameraView(
 
 @Composable
 private fun ArOverlayPulseHost(
-    viewModel: MeasureViewModel
+    viewModel: MeasureViewModel,
+    isPaused: Boolean
 ) {
     val isSnapped by viewModel.isSnapped.collectAsStateWithLifecycle()
-    val infiniteTransition = rememberInfiniteTransition(label = "infinitePulse")
-    val reticlePulseScale = infiniteTransition.animateFloat(
-        initialValue = 1.0f,
-        targetValue = 1.05f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "reticleScale"
-    )
-    val dashPhase = infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 40f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1400, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "dashPhase"
-    )
+    val reticlePulseScale = if (isPaused) {
+        remember { mutableFloatStateOf(1.0f) }
+    } else {
+        val infiniteTransition = rememberInfiniteTransition(label = "infinitePulse")
+        infiniteTransition.animateFloat(
+            initialValue = 1.0f,
+            targetValue = 1.05f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1200, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "reticleScale"
+        )
+    }
+
+    val dashPhase = if (isPaused) {
+        remember { mutableFloatStateOf(0f) }
+    } else {
+        val infiniteTransition = rememberInfiniteTransition(label = "infinitePulse")
+        infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 40f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1400, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "dashPhase"
+        )
+    }
+
     val snapScaleAnimated = animateFloatAsState(
         targetValue = if (isSnapped) 1.20f else 1.0f,
         animationSpec = spring(

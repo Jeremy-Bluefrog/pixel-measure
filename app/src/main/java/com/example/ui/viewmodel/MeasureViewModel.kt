@@ -371,17 +371,18 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
         return modernArEngine.session == null || _isFrontCamera.value || _isCameraSimulationActive.value
     }
 
+    private val fallbackViewBuffer = FloatArray(16)
+    private val fallbackProjBuffer = FloatArray(16)
+
     fun updateFallbackCameraMatrices() {
         if (!isOpticalFallbackMode()) return
         val w = displayWidth.coerceAtLeast(1)
         val h = displayHeight.coerceAtLeast(1)
         val aspect = w.toFloat() / h.toFloat()
-        val view = FloatArray(16)
-        val proj = FloatArray(16)
-        com.example.logic.vulkan.VulkanMatrix4.setIdentity(view, 0)
-        com.example.logic.vulkan.VulkanMatrix4.perspective(proj, 0, 60f, aspect, 0.05f, 50f)
-        if (!view.contentEquals(_viewMatrix.value)) _viewMatrix.value = view
-        if (!proj.contentEquals(_projectionMatrix.value)) _projectionMatrix.value = proj
+        com.example.logic.vulkan.VulkanMatrix4.setIdentity(fallbackViewBuffer, 0)
+        com.example.logic.vulkan.VulkanMatrix4.perspective(fallbackProjBuffer, 0, 60f, aspect, 0.05f, 50f)
+        if (!fallbackViewBuffer.contentEquals(_viewMatrix.value)) _viewMatrix.value = fallbackViewBuffer
+        if (!fallbackProjBuffer.contentEquals(_projectionMatrix.value)) _projectionMatrix.value = fallbackProjBuffer
     }
 
     suspend fun ensureArCoreInitialized(activity: Activity? = null, forceRetry: Boolean = false): Session? {
@@ -1729,46 +1730,13 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
         modernArEngine.rawDepthConfidenceThreshold = rawDepthConfidenceThreshold.value
         modernArEngine.preferHighFps = highFpsModeEnabled.value
         modernArEngine.preferHighDef = highDefinitionQualityEnabled.value
-        sensorCorrectionEngine.startListening()
-
-        pixelPerformanceMonitor.updateUserPreferences(
-            highFps = highFpsModeEnabled.value,
-            highDef = highDefinitionQualityEnabled.value,
-            targetRefreshRate = refreshRateToTargetFps()
-        )
-        pixelPerformanceMonitor.onPolicyChanged = { policy ->
-            applyPixelThermalPolicy(policy)
-        }
-        pixelPerformanceMonitor.startMonitoring()
-        applyPixelThermalPolicy(pixelPerformanceMonitor.policy.value)
-
-        try {
-            val filter = android.content.IntentFilter().apply {
-                addAction(android.content.Intent.ACTION_BATTERY_CHANGED)
-                addAction(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
-                addAction(android.content.Intent.ACTION_POWER_CONNECTED)
-                addAction(android.content.Intent.ACTION_POWER_DISCONNECTED)
-            }
-            androidx.core.content.ContextCompat.registerReceiver(
-                app,
-                batteryReceiver,
-                filter,
-                androidx.core.content.ContextCompat.RECEIVER_EXPORTED
-            )
-        } catch (e: Exception) {
-            Log.e("MeasureViewModel", "Failed to register batteryReceiver", e)
-        }
-        updateBatteryStatusAndEvaluate(showToast = false)
-        try {
-            prefs.registerOnSharedPreferenceChangeListener(prefChangeListener)
-        } catch (_: Throwable) {}
-
         // Restore persisted AI engine mode & populate repository catalog
         val savedAiModeName = prefs.getString("ai_engine_mode", null)
         val initialAiMode = savedAiModeName?.let {
             runCatching { AiEngineMode.valueOf(it) }.getOrNull()
         }
         viewModelScope.launch {
+            aiModelRepository.ensureLoaded()
             if (initialAiMode != null) {
                 aiModelRepository.selectEngineMode(initialAiMode, quietIfMissing = true)
             }

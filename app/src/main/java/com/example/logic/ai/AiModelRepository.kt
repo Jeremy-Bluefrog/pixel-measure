@@ -79,6 +79,8 @@ class AiModelRepository(
         rebuildStateLocked()
     }
 
+    suspend fun ensureLoaded() {}
+
     fun getManifestUrl(): String = manifestUrl
 
     suspend fun setManifestUrl(newUrl: String): Result<String> = withContext(ioDispatcher) {
