@@ -25,7 +25,12 @@ jobs:
         distribution: 'temurin'
 
     - name: 設定 Android SDK
-      uses: android-actions/setup-android@v3
+      uses: android-actions/setup-android@v4
+      with:
+        packages: |
+          platform-tools
+          platforms;android-35
+          build-tools;35.0.0
 
     - name: 準備 Keystore 簽名與環境檔 (.env)
       run: |

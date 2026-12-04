@@ -53,6 +53,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.adaptive.LocalAdaptiveWindowState
 import com.example.ui.adaptive.rememberLocalHingeTracker
@@ -96,8 +99,12 @@ fun SpiritLevelComponent(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
+    var isForegroundActive by remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+    }
     val isDark = com.example.ui.theme.LocalAppDarkTheme.current
     val adaptiveState = LocalAdaptiveWindowState.current
     val (hingeTrackerModifier, hingeMetrics) = rememberLocalHingeTracker(adaptiveState)
@@ -141,8 +148,8 @@ fun SpiritLevelComponent(
         }
     }
 
-    // Register hardware sensors
-    DisposableEffect(context) {
+    // Register hardware sensors only while foregrounded (STARTED+)
+    DisposableEffect(context, lifecycleOwner) {
         val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         val rotationVectorSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
         val gravitySensor = sensorManager?.getDefaultSensor(Sensor.TYPE_GRAVITY)
@@ -210,12 +217,43 @@ fun SpiritLevelComponent(
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
         }
 
-        if (sensorManager != null && targetSensor != null) {
-            sensorManager.registerListener(listener, targetSensor, SensorManager.SENSOR_DELAY_GAME)
+        var isSensorRegistered = false
+        fun registerSensor() {
+            if (!isSensorRegistered && sensorManager != null && targetSensor != null) {
+                sensorManager.registerListener(listener, targetSensor, SensorManager.SENSOR_DELAY_GAME)
+                isSensorRegistered = true
+            }
+        }
+        fun unregisterSensor() {
+            if (isSensorRegistered) {
+                sensorManager?.unregisterListener(listener)
+                isSensorRegistered = false
+            }
         }
 
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            isForegroundActive = true
+            registerSensor()
+        }
+
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> {
+                    isForegroundActive = true
+                    registerSensor()
+                }
+                Lifecycle.Event.ON_STOP -> {
+                    isForegroundActive = false
+                    unregisterSensor()
+                }
+                else -> {}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+
         onDispose {
-            sensorManager?.unregisterListener(listener)
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            unregisterSensor()
         }
     }
 
@@ -275,7 +313,7 @@ fun SpiritLevelComponent(
             com.example.logic.ModernHapticFeedback.play(context, com.example.ui.viewmodel.HapticType.SNAP)
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
 
-            if (isAudioEnabled) {
+            if (isAudioEnabled && isForegroundActive) {
                 try {
                     toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, 60)
                 } catch (_: Throwable) {}

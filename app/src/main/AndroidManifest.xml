@@ -14,6 +14,8 @@
     <!-- Vulkan 1.4 Hardware Feature Optional (permits execution on all devices and emulators) -->
     <uses-feature android:name="android.hardware.vulkan.version" android:version="0x404000" android:required="false" />
     <uses-feature android:name="android.hardware.vulkan.level" android:version="1" android:required="false" />
+    <!-- Android 17+ NPU Feature Optional (allows Tensor/NPU acceleration while preserving non-NPU compatibility) -->
+    <uses-feature android:name="android.hardware.npu" android:required="false" />
 
     <!-- Package visibility declarations for ARCore and Play Store install service on Android 11+ -->
     <queries>
@@ -40,6 +42,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.MyApplication"
         android:localeConfig="@xml/locales_config"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:enableOnBackInvokedCallback="true">
         <meta-data android:name="com.google.ar.core" android:value="optional" />
         <activity
