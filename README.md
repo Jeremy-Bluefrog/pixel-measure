@@ -24,7 +24,7 @@ Pixel Measure is an Android app for measuring distances in your surroundings. Bu
 - **Local storage:** AndroidX Room
 - **Build system:** Gradle Kotlin DSL
 - **Minimum Android version:** Android 10 (API 29)
-- **Target Android API:** 37
+- **Target Android API:** 35
 - **Compile SDK:** 35
 - **Java:** 17
 

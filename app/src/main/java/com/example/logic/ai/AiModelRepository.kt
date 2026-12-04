@@ -47,7 +47,8 @@ class AiModelRepository(
     private val retryBackoffMs: LongArray = DEFAULT_RETRY_BACKOFF_MS,
     private val delayFn: suspend (Long) -> Unit = { delay(it) },
     private val ioDispatcher: CoroutineContext = Dispatchers.IO,
-    private val clockMs: () -> Long = { System.currentTimeMillis() }
+    private val clockMs: () -> Long = { System.currentTimeMillis() },
+    private val autoLoadInInit: Boolean = true
 ) {
     private val json = Json {
         ignoreUnknownKeys = true
@@ -62,34 +63,57 @@ class AiModelRepository(
     private val activeCalls = ConcurrentHashMap<String, Call>()
 
     private var cachedManifest: ModelsManifest? = null
-    private var installedRegistry: InstalledModelsRegistry
-    private var manifestUrl: String
+    private var installedRegistry: InstalledModelsRegistry = InstalledModelsRegistry()
+    @Volatile
+    private var manifestUrl: String = initialManifestUrl
+    @Volatile
+    private var isLoaded: Boolean = false
 
     private val _state = MutableStateFlow(AiModelRepositoryState(manifestUrl = initialManifestUrl))
     val state: StateFlow<AiModelRepositoryState> = _state.asStateFlow()
 
     init {
+        if (autoLoadInInit) {
+            loadFromDiskLocked(initialManifestUrl)
+            isLoaded = true
+        }
+    }
+
+    private fun loadFromDiskLocked(fallbackManifestUrl: String) {
         modelsRootDir.mkdirs()
         installedRegistry = loadRegistryFromDisk()
         manifestUrl = installedRegistry.manifestUrl
             ?.takeIf { it.isNotBlank() }
-            ?: initialManifestUrl
+            ?: fallbackManifestUrl
         cachedManifest = loadManifestCacheFromDisk()
         pruneMissingInstalledFiles()
         rebuildStateLocked()
     }
 
-    suspend fun ensureLoaded() {}
+    suspend fun ensureLoaded() {
+        if (isLoaded) return
+        val fallbackUrl = manifestUrl
+        withContext(ioDispatcher) {
+            stateMutex.withLock {
+                if (!isLoaded) {
+                    loadFromDiskLocked(fallbackUrl)
+                    isLoaded = true
+                }
+            }
+        }
+    }
 
     fun getManifestUrl(): String = manifestUrl
 
     suspend fun setManifestUrl(newUrl: String): Result<String> = withContext(ioDispatcher) {
+        ensureLoaded()
         val trimmed = newUrl.trim()
         val validationError = validateRemoteUrl(trimmed, checkDisallowedExtensions = false)
         if (validationError != null) {
             return@withContext Result.failure(validationError)
         }
         stateMutex.withLock {
+            modelsRootDir.mkdirs()
             manifestUrl = trimmed
             installedRegistry = installedRegistry.copy(manifestUrl = trimmed)
             persistRegistryToDisk()
@@ -103,6 +127,7 @@ class AiModelRepository(
      * Updates `hasUpdate` badge state WITHOUT modifying or overwriting active installed model files.
      */
     suspend fun refreshManifest(): Result<ModelsManifest> = withContext(ioDispatcher) {
+        ensureLoaded()
         val targetUrl = manifestUrl
         validateRemoteUrl(targetUrl, checkDisallowedExtensions = false)?.let { err ->
             stateMutex.withLock {
@@ -195,6 +220,8 @@ class AiModelRepository(
      */
     suspend fun downloadOrUpdateModel(modelId: String): Result<InstalledModelRecord> =
         withContext(ioDispatcher) {
+            ensureLoaded()
+            modelsRootDir.mkdirs()
             val safeId = sanitizeModelId(modelId)
                 ?: return@withContext Result.failure(
                     ModelRepositoryException(
@@ -346,6 +373,7 @@ class AiModelRepository(
     }
 
     suspend fun deleteModel(modelId: String): Unit = withContext(ioDispatcher) {
+        ensureLoaded()
         val safeId = sanitizeModelId(modelId) ?: return@withContext
         cancelDownload(safeId)
         modelFileFor(safeId).delete()
@@ -859,9 +887,7 @@ class AiModelRepository(
             manifestUrl: String = DEFAULT_MANIFEST_URL,
             callFactory: Call.Factory = defaultOkHttpClient()
         ): AiModelRepository {
-            val modelsDir = File(context.filesDir, "ai_models").apply {
-                runCatching { mkdirs() }
-            }
+            val modelsDir = File(context.filesDir, "ai_models")
             return AiModelRepository(
                 modelsRootDir = modelsDir,
                 currentAppVersionCode = BuildConfig.VERSION_CODE,
@@ -872,7 +898,8 @@ class AiModelRepository(
                     }.getOrDefault(0L)
                 },
                 callFactory = callFactory,
-                initialManifestUrl = manifestUrl
+                initialManifestUrl = manifestUrl,
+                autoLoadInInit = false
             )
         }
     }

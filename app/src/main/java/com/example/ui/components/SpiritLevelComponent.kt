@@ -24,10 +24,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.VolumeOff
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.*
+import com.example.ui.theme.AppIcons
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -610,7 +611,7 @@ private fun SpiritLevelHeaderBar(
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
-                    imageVector = if (isAudioEnabled) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
+                    imageVector = if (isAudioEnabled) AppIcons.VolumeUp else AppIcons.VolumeOff,
                     contentDescription = "提示音開關",
                     tint = if (isAudioEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(22.dp)
@@ -755,7 +756,7 @@ private fun SpiritLevelActionControls(
                 )
             ) {
                 Icon(
-                    imageVector = if (isRelativeZeroActive) Icons.Rounded.RestartAlt else Icons.Rounded.MyLocation,
+                    imageVector = if (isRelativeZeroActive) AppIcons.RestartAlt else AppIcons.MyLocation,
                     contentDescription = null,
                     modifier = Modifier.size(20.dp)
                 )
@@ -790,7 +791,7 @@ private fun SpiritLevelActionControls(
                 )
             ) {
                 Icon(
-                    imageVector = if (isHoldLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                    imageVector = if (isHoldLocked) Icons.Rounded.Lock else AppIcons.LockOpen,
                     contentDescription = null,
                     modifier = Modifier.size(20.dp)
                 )
@@ -849,7 +850,7 @@ private fun SpiritLevelLogoBadge(
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
-                imageVector = Icons.Rounded.SquareFoot,
+                imageVector = AppIcons.SquareFoot,
                 contentDescription = null,
                 tint = badgeAccentColor,
                 modifier = Modifier.size(20.dp)

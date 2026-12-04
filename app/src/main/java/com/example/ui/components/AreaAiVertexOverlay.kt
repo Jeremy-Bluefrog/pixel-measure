@@ -18,11 +18,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.rounded.Undo
-import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.SquareFoot
+import com.example.ui.theme.AppIcons
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -122,7 +120,7 @@ fun AreaAiVertexOverlay(
                             overflow = TextOverflow.Ellipsis
                         )
                     } else {
-                        Icon(Icons.Rounded.AutoFixHigh, null, Modifier.size(18.dp))
+                        Icon(AppIcons.AutoFixHigh, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(
                             text = tr("area_ai_btn"),
@@ -144,7 +142,7 @@ fun AreaAiVertexOverlay(
                             .testTag("area_ai_undo_btn")
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.Undo,
+                            imageVector = AppIcons.Undo,
                             contentDescription = tr("area_ai_undo"),
                             modifier = Modifier.size(18.dp)
                         )
@@ -178,7 +176,7 @@ fun AreaAiVertexOverlay(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Rounded.SquareFoot,
+                                    imageVector = AppIcons.SquareFoot,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onPrimary,
                                     modifier = Modifier.size(12.dp)

@@ -91,8 +91,13 @@ data class VulkanGpuTelemetrySnapshot(
 class VulkanArGraphicsPipeline(
     private val context: Context
 ) {
-    val gpuProfile: PixelGpuProfile = PixelGpuOptimizer.detectGpuProfile(context)
-    val deviceInfo: VulkanDeviceInfo = detectVulkanCapabilities()
+    private val cachedCapabilities: VulkanDeviceManager.VulkanCapabilities =
+        VulkanDeviceManager.checkCapabilities(context)
+    val gpuProfile: PixelGpuProfile = PixelGpuOptimizer.detectGpuProfile(
+        context = context,
+        vulkanCapabilities = cachedCapabilities
+    )
+    val deviceInfo: VulkanDeviceInfo = buildVulkanDeviceInfo(cachedCapabilities)
     val tbdrRenderPassConfig: VulkanTbdrRenderPassConfig = VulkanTbdrRenderPassConfig(
         colorLoadOpDontCare = true,
         depthStoreOpDontCare = true,
@@ -151,8 +156,7 @@ class VulkanArGraphicsPipeline(
         )
     }
 
-    private fun detectVulkanCapabilities(): VulkanDeviceInfo {
-        val caps = VulkanDeviceManager.checkCapabilities(context)
+    private fun buildVulkanDeviceInfo(caps: VulkanDeviceManager.VulkanCapabilities): VulkanDeviceInfo {
         val isEmulator = Build.FINGERPRINT.startsWith("generic") || Build.MODEL.contains("google_sdk")
         val deviceName = when {
             caps.isGooglePixelDevice -> "Google Pixel (${Build.MODEL}) ${gpuProfile.gpuName}"

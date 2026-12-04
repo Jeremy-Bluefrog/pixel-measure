@@ -15,7 +15,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Search
+import com.example.ui.theme.AppIcons
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -213,7 +217,7 @@ fun SettingsScreen(
         tr("set_cat_appearance") to listOf(
             SettingsRowEntry(
                 id = "theme",
-                icon = Icons.Rounded.DarkMode,
+                icon = AppIcons.DarkMode,
                 title = tr("set_row_theme_title"),
                 subtitle = tr("set_row_theme_sub"),
                 badge = themeLabel,
@@ -223,7 +227,7 @@ fun SettingsScreen(
             ),
             SettingsRowEntry(
                 id = "language",
-                icon = Icons.Rounded.Language,
+                icon = AppIcons.Language,
                 title = tr("set_row_lang_title"),
                 subtitle = tr("set_row_lang_sub"),
                 badge = currentLanguageDisplay,
@@ -233,7 +237,7 @@ fun SettingsScreen(
             ),
             SettingsRowEntry(
                 id = "interface_custom",
-                icon = Icons.Rounded.Tune,
+                icon = AppIcons.Tune,
                 title = tr("set_row_iface_title"),
                 subtitle = tr("set_row_iface_sub"),
                 badge = interfaceSummary,
@@ -245,7 +249,7 @@ fun SettingsScreen(
         tr("set_cat_measure") to listOf(
             SettingsRowEntry(
                 id = "unit",
-                icon = Icons.Rounded.Straighten,
+                icon = AppIcons.Straighten,
                 title = tr("set_row_unit_title"),
                 subtitle = tr("set_row_unit_sub"),
                 badge = unitLabel,
@@ -255,7 +259,7 @@ fun SettingsScreen(
             ),
             SettingsRowEntry(
                 id = "visual_style",
-                icon = Icons.Rounded.Palette,
+                icon = AppIcons.Palette,
                 title = tr("set_row_visual_title"),
                 subtitle = tr("set_row_visual_sub"),
                 badge = visualSummary,
@@ -265,7 +269,7 @@ fun SettingsScreen(
             ),
             SettingsRowEntry(
                 id = "smart_assist",
-                icon = Icons.Rounded.AutoFixHigh,
+                icon = AppIcons.AutoFixHigh,
                 title = tr("set_row_assist_title"),
                 subtitle = tr("set_row_assist_sub"),
                 badge = tr("set_smart_count_fmt", smartAssistCount),
@@ -275,7 +279,7 @@ fun SettingsScreen(
             ),
             SettingsRowEntry(
                 id = "ai_models",
-                icon = Icons.Rounded.Memory,
+                icon = AppIcons.Memory,
                 title = tr("set_row_ai_title"),
                 subtitle = tr("set_row_ai_sub"),
                 badge = buildString {
@@ -298,7 +302,7 @@ fun SettingsScreen(
         tr("set_cat_camera_tools") to listOf(
             SettingsRowEntry(
                 id = "camera_quality",
-                icon = Icons.Rounded.CameraAlt,
+                icon = AppIcons.CameraAlt,
                 title = tr("set_row_camera_title"),
                 subtitle = tr("set_row_camera_sub"),
                 badge = cameraSummary,
@@ -318,7 +322,7 @@ fun SettingsScreen(
             ),
             SettingsRowEntry(
                 id = "tools_custom",
-                icon = Icons.Rounded.Colorize,
+                icon = AppIcons.Colorize,
                 title = tr("set_row_tools_title"),
                 subtitle = tr("set_row_tools_sub"),
                 badge = toolsSummary,
@@ -330,7 +334,7 @@ fun SettingsScreen(
         tr("set_cat_help_data") to listOf(
             SettingsRowEntry(
                 id = "tutorial",
-                icon = Icons.Rounded.AutoAwesome,
+                icon = AppIcons.AutoAwesome,
                 title = tr("set_row_tutorial_title"),
                 subtitle = tr("set_row_tutorial_sub"),
                 keywords = tr("set_kw_tut").split(","),
@@ -348,7 +352,7 @@ fun SettingsScreen(
             ),
             SettingsRowEntry(
                 id = "reset",
-                icon = Icons.Rounded.RestartAlt,
+                icon = AppIcons.RestartAlt,
                 title = tr("set_row_reset_title"),
                 subtitle = tr("set_row_reset_sub"),
                 isDestructive = true,
@@ -358,7 +362,7 @@ fun SettingsScreen(
             ),
             SettingsRowEntry(
                 id = "clear",
-                icon = Icons.Rounded.DeleteForever,
+                icon = AppIcons.DeleteForever,
                 title = tr("set_row_clear_title"),
                 subtitle = tr("set_row_clear_sub"),
                 isDestructive = true,
@@ -567,7 +571,7 @@ fun SettingsScreen(
                                     .testTag("settings_language_btn")
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Language,
+                                    imageVector = AppIcons.Language,
                                     contentDescription = tr("set_switch_lang"),
                                     tint = MaterialTheme.colorScheme.primary
                                 )
@@ -582,7 +586,7 @@ fun SettingsScreen(
                                     .testTag("settings_reset_defaults_btn")
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.RestartAlt,
+                                    imageVector = AppIcons.RestartAlt,
                                     contentDescription = tr("set_restore_defaults"),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -677,7 +681,7 @@ fun SettingsScreen(
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.SearchOff,
+                                    imageVector = AppIcons.SearchOff,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(32.dp)
@@ -828,7 +832,7 @@ fun SettingsScreen(
             title = tr("set_reset_confirm_title"),
             message = tr("set_reset_confirm_msg"),
             confirmLabel = tr("set_restore_defaults"),
-            icon = Icons.Rounded.RestartAlt,
+            icon = AppIcons.RestartAlt,
             onConfirm = {
                 viewModel.resetAllSettingsToDefault()
                 pendingConfirm = PendingConfirmDialog.NONE
@@ -839,7 +843,7 @@ fun SettingsScreen(
             title = tr("set_clear_confirm_title"),
             message = tr("set_clear_confirm_msg"),
             confirmLabel = tr("ok_clear"),
-            icon = Icons.Rounded.DeleteForever,
+            icon = AppIcons.DeleteForever,
             onConfirm = {
                 viewModel.clearAllRecords()
                 pendingConfirm = PendingConfirmDialog.NONE
@@ -958,7 +962,7 @@ private fun SettingsCategoryRow(
             }
 
             Icon(
-                imageVector = Icons.Rounded.ChevronRight,
+                imageVector = AppIcons.ChevronRight,
                 contentDescription = null,
                 tint = if (entry.isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp)

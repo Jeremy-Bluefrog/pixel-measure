@@ -17,8 +17,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.*
+import com.example.ui.theme.AppIcons
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -122,12 +125,12 @@ fun ModernArTopBar(
                     }
                 }
                 val subModeIcon = when (subMode) {
-                    1 -> Icons.Rounded.SquareFoot
-                    2 -> Icons.Rounded.Height
-                    3 -> Icons.Rounded.ViewInAr
-                    4 -> Icons.Rounded.Adjust
-                    5 -> Icons.Rounded.Architecture
-                    else -> Icons.Rounded.AutoMode
+                    1 -> AppIcons.SquareFoot
+                    2 -> AppIcons.Height
+                    3 -> AppIcons.ViewInAr
+                    4 -> AppIcons.Adjust
+                    5 -> AppIcons.Architecture
+                    else -> AppIcons.AutoMode
                 }
 
                 Box {
@@ -156,13 +159,13 @@ fun ModernArTopBar(
                         modifier = Modifier.background(colorSurfaceContainer)
                     ) {
                         listOf(
-                            0 to (tr("topbar_menu_auto") to Icons.Rounded.AutoMode),
-                            -1 to (tr("topbar_menu_distance") to Icons.Rounded.Straighten),
-                            1 to (tr("topbar_menu_area") to Icons.Rounded.SquareFoot),
-                            2 to (tr("topbar_menu_height") to Icons.Rounded.Height),
-                            3 to (tr("topbar_menu_volume") to Icons.Rounded.ViewInAr),
-                            4 to (tr("topbar_menu_circle") to Icons.Rounded.Adjust),
-                            5 to (tr("topbar_menu_angle") to Icons.Rounded.Architecture)
+                            0 to (tr("topbar_menu_auto") to AppIcons.AutoMode),
+                            -1 to (tr("topbar_menu_distance") to AppIcons.Straighten),
+                            1 to (tr("topbar_menu_area") to AppIcons.SquareFoot),
+                            2 to (tr("topbar_menu_height") to AppIcons.Height),
+                            3 to (tr("topbar_menu_volume") to AppIcons.ViewInAr),
+                            4 to (tr("topbar_menu_circle") to AppIcons.Adjust),
+                            5 to (tr("topbar_menu_angle") to AppIcons.Architecture)
                         ).forEach { (modeId, info) ->
                             val (label, icon) = info
                             val isSelected = (modeId == 0 && subMode == 0) || (modeId == subMode) || (modeId == -1 && subMode == 0 && autoDetectedType == "DISTANCE")
@@ -201,7 +204,7 @@ fun ModernArTopBar(
                                 )
                             },
                             leadingIcon = {
-                                Icon(Icons.Rounded.Straighten, null, tint = colorPrimary)
+                                Icon(AppIcons.Straighten, null, tint = colorPrimary)
                             },
                             onClick = {
                                 showSubModeMenu = false
@@ -304,9 +307,9 @@ fun ModernArTopBar(
 
                 // AI Engine Tier Quick Selector Pill + Manual Update Badge Dot
                 val aiTierIcon = when (aiModelState.activeEngineMode) {
-                    AiEngineMode.LIGHT_FAST -> Icons.Rounded.Bolt
-                    AiEngineMode.PRECISION_HEAVY -> Icons.Rounded.AutoAwesome
-                    AiEngineMode.GEOMETRIC_FALLBACK -> Icons.Rounded.Memory
+                    AiEngineMode.LIGHT_FAST -> AppIcons.Bolt
+                    AiEngineMode.PRECISION_HEAVY -> AppIcons.AutoAwesome
+                    AiEngineMode.GEOMETRIC_FALLBACK -> AppIcons.Memory
                 }
                 val aiTierShort = when (aiModelState.activeEngineMode) {
                     AiEngineMode.LIGHT_FAST -> tr("ai_tier_light")
@@ -429,7 +432,7 @@ fun ModernArTopBar(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                if (isTorchOn) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff,
+                                if (isTorchOn) AppIcons.FlashlightOn else AppIcons.FlashlightOff,
                                 contentDescription = tr("topbar_torch_fill"),
                                 tint = torchTint,
                                 modifier = Modifier.size(19.dp)
@@ -459,7 +462,7 @@ fun ModernArTopBar(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Icon(
-                                        Icons.Rounded.LightMode,
+                                        AppIcons.LightMode,
                                         contentDescription = null,
                                         tint = colorPrimary,
                                         modifier = Modifier.size(16.dp)
@@ -557,7 +560,7 @@ fun ModernArTopBar(
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Icon(Icons.Rounded.FlashlightOff, null, Modifier.size(16.dp))
+                                Icon(AppIcons.FlashlightOff, null, Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(tr("topbar_torch_off"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
@@ -602,7 +605,7 @@ fun ModernArTopBar(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            Icons.Rounded.History,
+                            AppIcons.History,
                             contentDescription = tr("topbar_history"),
                             tint = colorOnSurface,
                             modifier = Modifier.size(19.dp)
@@ -735,7 +738,7 @@ fun ModernArTopBar(
                                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Straighten,
+                                        imageVector = AppIcons.Straighten,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                         modifier = Modifier.size(13.dp)
@@ -782,7 +785,7 @@ internal fun ArDetectedPlanesIndicator(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Icon(
-                imageVector = Icons.Rounded.Layers,
+                imageVector = AppIcons.Layers,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(13.dp)

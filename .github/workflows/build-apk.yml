@@ -3,6 +3,8 @@ name: Build & Release APK Automatically
 on:
   push:
     branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
   workflow_dispatch:
 
 permissions:
@@ -22,6 +24,9 @@ jobs:
         java-version: '17'
         distribution: 'temurin'
 
+    - name: 設定 Android SDK
+      uses: android-actions/setup-android@v3
+
     - name: 準備 Keystore 簽名與環境檔 (.env)
       run: |
         if [ -f .env.example ]; then
@@ -38,36 +43,42 @@ jobs:
         cp debug.keystore app/debug.keystore || true
         chmod +x gradlew || true
 
-    - name: 設定 Gradle 8.9 (相容 AGP 8.6.1)
-      uses: gradle/actions/setup-gradle@v3
+    - name: 設定 Gradle 8.9 (相容 AGP 8.7.3)
+      uses: gradle/actions/setup-gradle@v4
       with:
         gradle-version: '8.9'
 
     - name: 執行 Gradle 編譯 APK
       run: |
-        echo "org.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8" > gradle.properties
-        echo "org.gradle.parallel=false" >> gradle.properties
-        echo "org.gradle.workers.max=1" >> gradle.properties
-        echo "kotlin.daemon.jvmargs=-Xmx1g" >> gradle.properties
-        echo "android.useAndroidX=true" >> gradle.properties
-        echo "android.enableJetifier=true" >> gradle.properties
-        echo "kotlin.code.style=official" >> gradle.properties
-        echo "android.nonTransitiveRClass=true" >> gradle.properties
-        echo "org.gradle.caching=false" >> gradle.properties
-        ./gradlew :app:assembleDebug --stacktrace --no-build-cache
+        set -o pipefail
+        ./gradlew :app:assembleDebug --stacktrace --no-build-cache 2>&1 | tee build_log.txt
 
-    - name: 上傳失敗日誌至 Github Branch
-      if: failure()
+    - name: 檢查 APK 檔案大小低於 GitHub 100 MiB 上限
       run: |
-        git config --global user.name "github-actions[bot]"
-        git config --global user.email "github-actions[bot]@users.noreply.github.com"
-        git checkout -B build-failure-log
-        git add build_log.txt || true
-        git commit -m "Upload build failure log [skip ci]" || true
-        git push -f origin build-failure-log || true
+        APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+        if [ ! -f "$APK_PATH" ]; then
+          echo "APK not found at $APK_PATH"
+          exit 1
+        fi
+        SIZE_BYTES=$(wc -c < "$APK_PATH")
+        MAX_BYTES=$((95 * 1024 * 1024))
+        echo "APK size: $SIZE_BYTES bytes"
+        if [ "$SIZE_BYTES" -gt "$MAX_BYTES" ]; then
+          echo "APK size ($SIZE_BYTES bytes) exceeds 95 MiB limit ($MAX_BYTES bytes)"
+          exit 1
+        fi
+
+    - name: 上傳失敗日誌至 Artifacts
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: build-failure-log
+        path: build_log.txt
+        retention-days: 7
 
     - name: 更新 APK 至 build-outputs
-      continue-on-error: true
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      continue-on-error: false
       run: |
         git config --global user.name "github-actions[bot]"
         git config --global user.email "github-actions[bot]@users.noreply.github.com"
@@ -78,7 +89,8 @@ jobs:
           echo "No changes in APK"
         else
           git commit -m "🤖 自動建置：GitHub Actions 產出最新 APK [skip ci]"
-          git push
+          git pull --rebase --autostash origin main
+          git push origin main
         fi
 
     - name: 上傳 APK 至 GitHub Artifacts (隨時可下載)
@@ -87,3 +99,4 @@ jobs:
         name: pixel-measure-app-debug
         path: app/build/outputs/apk/debug/app-debug.apk
         retention-days: 30
+

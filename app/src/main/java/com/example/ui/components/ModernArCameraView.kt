@@ -21,8 +21,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.*
+import com.example.ui.theme.AppIcons
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -228,9 +231,6 @@ fun ModernArCameraView(
     // Lifecycle sync for Camera2, ARCore & Vulkan loop
     DisposableEffect(lifecycleOwner) {
         viewModel.registerArHost(arHostToken, camera2Manager)
-        if (!currentIsObscured) {
-            viewModel.onResume()
-        }
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
@@ -329,7 +329,7 @@ fun ModernArCameraView(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            Icons.Rounded.CameraAlt,
+                            AppIcons.CameraAlt,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(48.dp)
@@ -1172,7 +1172,7 @@ private fun ArCoreRequirementBanner(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Icon(
-                    imageVector = if (isMissing) Icons.Rounded.DownloadForOffline else Icons.Rounded.WarningAmber,
+                    imageVector = if (isMissing) AppIcons.DownloadForOffline else AppIcons.WarningAmber,
                     contentDescription = null,
                     tint = accentColor,
                     modifier = Modifier.size(20.dp)
@@ -1206,7 +1206,7 @@ private fun ArCoreRequirementBanner(
                             .heightIn(min = 48.dp)
                             .testTag("install_arcore_button")
                     ) {
-                        Icon(Icons.Rounded.Download, null, Modifier.size(18.dp))
+                        Icon(AppIcons.Download, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(tr("arcore_install_btn"), fontWeight = FontWeight.Bold)
                     }

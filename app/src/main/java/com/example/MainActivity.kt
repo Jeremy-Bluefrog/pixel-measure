@@ -66,9 +66,6 @@ class MainActivity : ComponentActivity() {
         }
         enforceHighDisplayRefreshRate(viewModel.effectiveTargetFps.value.toFloat())
 
-        viewModel.warmUpArCoreAvailability()
-        viewModel.checkAndInitArCore(this)
-        
         setContent {
             val dynamicColor by viewModel.dynamicColorEnabled.collectAsStateWithLifecycle()
             val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
@@ -83,6 +80,14 @@ class MainActivity : ComponentActivity() {
             }
             MyApplicationTheme(darkTheme = darkTheme, dynamicColor = dynamicColor) {
                 MainScreen(viewModel = viewModel)
+            }
+        }
+
+        // Schedule ARCore PackageManager/Play Store IPC warmup after the first frame is posted
+        window.decorView.post {
+            if (!isFinishing && !isDestroyed) {
+                viewModel.warmUpArCoreAvailability()
+                viewModel.checkAndInitArCore(this)
             }
         }
     }

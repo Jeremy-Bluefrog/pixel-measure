@@ -22,9 +22,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.*
+import com.example.ui.theme.AppIcons
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -273,7 +277,7 @@ fun HistoryTwoPaneWorkspace(
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
-                                            imageVector = Icons.Rounded.Analytics,
+                                            imageVector = AppIcons.Analytics,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                             modifier = Modifier.size(20.dp)
@@ -338,7 +342,7 @@ fun HistoryTwoPaneWorkspace(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Rounded.SquareFoot,
+                                    imageVector = AppIcons.SquareFoot,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                     modifier = Modifier.size(38.dp)
@@ -442,7 +446,7 @@ fun HistorySheetContent(
                         modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
-                            Icons.Rounded.FileUpload,
+                            AppIcons.FileUpload,
                             contentDescription = tr("hist_export_csv"),
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(22.dp)
@@ -453,7 +457,7 @@ fun HistorySheetContent(
                         onClick = { showClearConfirm = true },
                         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                     ) {
-                        Icon(Icons.Rounded.DeleteSweep, null, Modifier.size(18.dp))
+                        Icon(AppIcons.DeleteSweep, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(tr("clear_all"))
                     }
@@ -616,7 +620,7 @@ fun HistorySheetContent(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                Icons.Rounded.HistoryToggleOff,
+                                AppIcons.HistoryToggleOff,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.size(34.dp)
@@ -648,7 +652,7 @@ fun HistorySheetContent(
                                 .heightIn(min = 48.dp)
                                 .testTag("history_reset_filters_button")
                         ) {
-                            Icon(Icons.Rounded.RestartAlt, null, modifier = Modifier.size(18.dp))
+                            Icon(AppIcons.RestartAlt, null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(tr("hist_reset_filters"), fontWeight = FontWeight.Bold)
                         }
@@ -732,13 +736,13 @@ fun HistorySheetContent(
                                     else -> {
                                         Icon(
                                             imageVector = when {
-                                                isVideo -> Icons.Rounded.Videocam
-                                                record.type == "AREA" -> Icons.Rounded.SquareFoot
-                                                record.type == "HEIGHT" -> Icons.Rounded.Height
-                                                record.type == "VOLUME" -> Icons.Rounded.ViewInAr
-                                                record.type == "CIRCLE" -> Icons.Rounded.Adjust
-                                                record.type == "ANGLE" -> Icons.Rounded.Architecture
-                                                else -> Icons.Rounded.LinearScale
+                                                isVideo -> AppIcons.Videocam
+                                                record.type == "AREA" -> AppIcons.SquareFoot
+                                                record.type == "HEIGHT" -> AppIcons.Height
+                                                record.type == "VOLUME" -> AppIcons.ViewInAr
+                                                record.type == "CIRCLE" -> AppIcons.Adjust
+                                                record.type == "ANGLE" -> AppIcons.Architecture
+                                                else -> AppIcons.LinearScale
                                             },
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.primary,
@@ -788,7 +792,7 @@ fun HistorySheetContent(
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Icon(
-                                                imageVector = Icons.Rounded.PhotoCamera,
+                                                imageVector = AppIcons.PhotoCamera,
                                                 contentDescription = null,
                                                 tint = Color.White,
                                                 modifier = Modifier.size(11.dp)
@@ -883,7 +887,7 @@ fun HistorySheetContent(
                                     modifier = Modifier.size(48.dp)
                                 ) {
                                     Icon(
-                                        Icons.Rounded.ContentCopy,
+                                        AppIcons.ContentCopy,
                                         contentDescription = tr("hist_copy_text"),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(18.dp)
@@ -907,7 +911,7 @@ fun HistorySheetContent(
                                     modifier = Modifier.size(48.dp)
                                 ) {
                                     Icon(
-                                        Icons.Rounded.DeleteOutline,
+                                        AppIcons.DeleteOutline,
                                         contentDescription = tr("common_delete"),
                                         tint = MaterialTheme.colorScheme.error.copy(alpha = 0.7f),
                                         modifier = Modifier.size(18.dp)
@@ -974,7 +978,7 @@ fun RecordDetailDialog(
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(
-                        if (!record.videoPath.isNullOrBlank()) Icons.Rounded.Videocam else Icons.Rounded.Analytics,
+                        if (!record.videoPath.isNullOrBlank()) AppIcons.Videocam else AppIcons.Analytics,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary
                     )
@@ -1069,7 +1073,7 @@ fun RecordDetailPaneContent(
                                 verticalArrangement = Arrangement.Center
                             ) {
                                 Icon(
-                                    Icons.Rounded.VideocamOff,
+                                    AppIcons.VideocamOff,
                                     contentDescription = null,
                                     tint = Color.White.copy(alpha = 0.72f),
                                     modifier = Modifier.size(36.dp)
@@ -1139,7 +1143,7 @@ fun RecordDetailPaneContent(
                                     modifier = Modifier.size(48.dp)
                                 ) {
                                     Icon(
-                                        if (isVideoPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                        if (isVideoPlaying) AppIcons.Pause else Icons.Rounded.PlayArrow,
                                         contentDescription = if (isVideoPlaying) tr("hist_pause_video") else tr("hist_play_video")
                                     )
                                 }
@@ -1155,7 +1159,7 @@ fun RecordDetailPaneContent(
                                     },
                                     modifier = Modifier.size(48.dp)
                                 ) {
-                                    Icon(Icons.Rounded.Replay, contentDescription = tr("hist_replay_video"))
+                                    Icon(AppIcons.Replay, contentDescription = tr("hist_replay_video"))
                                 }
                             }
 
@@ -1180,7 +1184,7 @@ fun RecordDetailPaneContent(
                                 },
                                 colors = ButtonDefaults.textButtonColors(contentColor = Color.White)
                             ) {
-                                Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(16.dp))
+                                Icon(AppIcons.OpenInNew, null, Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
                                 Text(tr("hist_fullscreen_play"), fontSize = 12.sp)
                             }
@@ -1218,7 +1222,7 @@ fun RecordDetailPaneContent(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Icon(Icons.Rounded.ZoomIn, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                            Icon(AppIcons.ZoomIn, null, tint = Color.White, modifier = Modifier.size(14.dp))
                             Text(tr("hist_tap_enlarge"), color = Color.White, fontSize = 11.sp)
                         }
                     }
@@ -1355,7 +1359,7 @@ fun RecordDetailPaneContent(
                     .weight(1f)
                     .heightIn(min = 48.dp)
             ) {
-                Icon(Icons.Rounded.Mail, null, Modifier.size(16.dp))
+                Icon(AppIcons.Mail, null, Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(tr("hist_email"), fontSize = 13.sp)
             }
@@ -1367,7 +1371,7 @@ fun RecordDetailPaneContent(
                     .weight(1f)
                     .heightIn(min = 48.dp)
             ) {
-                Icon(Icons.Rounded.PictureAsPdf, null, Modifier.size(16.dp))
+                Icon(AppIcons.PictureAsPdf, null, Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(tr("hist_pdf_report"), fontSize = 13.sp)
             }
@@ -1388,7 +1392,7 @@ fun RecordDetailPaneContent(
                     .weight(1f)
                     .heightIn(min = 48.dp)
             ) {
-                Icon(Icons.Rounded.ContentCopy, null, Modifier.size(16.dp))
+                Icon(AppIcons.ContentCopy, null, Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(tr("hist_copy_text"), fontSize = 13.sp)
             }

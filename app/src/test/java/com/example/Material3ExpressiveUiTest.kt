@@ -1,9 +1,7 @@
 package com.example
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CameraAlt
-import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material3.Text
+import com.example.ui.theme.AppIcons
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -47,8 +45,8 @@ class Material3ExpressiveUiTest {
                 FloatingPillNavigationBar(
                     selectedIndex = current,
                     items = listOf(
-                        FloatingPillNavItem(0, "AR 測量", Icons.Rounded.CameraAlt, "segmented_button_camera"),
-                        FloatingPillNavItem(1, "螢幕尺", Icons.Rounded.Straighten, "segmented_button_ruler")
+                        FloatingPillNavItem(0, "AR 測量", AppIcons.CameraAlt, "segmented_button_camera"),
+                        FloatingPillNavItem(1, "螢幕尺", AppIcons.Straighten, "segmented_button_ruler")
                     ),
                     onItemSelected = {
                         current = it
@@ -77,7 +75,7 @@ class Material3ExpressiveUiTest {
                 var expanded by remember { mutableStateOf(false) }
                 ExpressiveSplitButton(
                     label = "距離",
-                    leadingIcon = Icons.Rounded.Straighten,
+                    leadingIcon = AppIcons.Straighten,
                     onPrimaryClick = { primaryClicks++ },
                     onTrailingClick = {
                         expanded = !expanded

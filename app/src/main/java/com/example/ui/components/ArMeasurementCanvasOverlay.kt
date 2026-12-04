@@ -1209,6 +1209,11 @@ fun ArMeasurementCanvasOverlay(
             val subSteps = 3
             val ringStrokePx = (effectiveLineThickness * 0.85f).dp.toPx()
 
+            val hOffset = 0.002
+            val baseX = basis.origin.x + hOffset * basis.nx
+            val baseY = basis.origin.y + hOffset * basis.ny
+            val baseZ = basis.origin.z + hOffset * basis.nz
+
             for (sector in 0 until 8) {
                 val isCovered = sector in surroundState.coveredSectors
                 val segColor = if (isCovered) {
@@ -1221,16 +1226,22 @@ fun ArMeasurementCanvasOverlay(
                 for (s in 0 until subSteps) {
                     val a0 = Math.toRadians(startDeg + s * stepDeg)
                     val a1 = Math.toRadians(startDeg + (s + 1) * stepDeg)
-                    val p0World = basis.toWorld(cos(a0) * ringRadiusMeters, 0.002, sin(a0) * ringRadiusMeters)
-                    val p1World = basis.toWorld(cos(a1) * ringRadiusMeters, 0.002, sin(a1) * ringRadiusMeters)
+                    val u0 = cos(a0) * ringRadiusMeters
+                    val w0 = sin(a0) * ringRadiusMeters
+                    val u1 = cos(a1) * ringRadiusMeters
+                    val w1 = sin(a1) * ringRadiusMeters
                     val ok0 = ArMath.projectCoordsToScreen(
-                        p0World.x, p0World.y, p0World.z,
+                        baseX + u0 * basis.ux + w0 * basis.wx,
+                        baseY + u0 * basis.uy + w0 * basis.wy,
+                        baseZ + u0 * basis.uz + w0 * basis.wz,
                         viewMatrix, projectionMatrix, screenW, screenH, tempProjHolder, isHorizontallyMirrored
                     )
                     val x0 = tempProjHolder[0]
                     val y0 = tempProjHolder[1]
                     val ok1 = ArMath.projectCoordsToScreen(
-                        p1World.x, p1World.y, p1World.z,
+                        baseX + u1 * basis.ux + w1 * basis.wx,
+                        baseY + u1 * basis.uy + w1 * basis.wy,
+                        baseZ + u1 * basis.uz + w1 * basis.wz,
                         viewMatrix, projectionMatrix, screenW, screenH, tempProjHolder2, isHorizontallyMirrored
                     )
                     val x1 = tempProjHolder2[0]

@@ -2,8 +2,6 @@ package com.example.logic
 
 import android.content.Context
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
@@ -11,6 +9,10 @@ import android.view.Window
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 
 enum class ThermalTier {
     OPTIMAL,
@@ -112,9 +114,11 @@ class PixelPerformanceMonitor(context: Context) {
     }
 
     private val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-    val isSustainedPerformanceSupported: Boolean = runCatching {
-        powerManager?.isSustainedPerformanceModeSupported == true
-    }.getOrDefault(false)
+    val isSustainedPerformanceSupported: Boolean by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        runCatching {
+            powerManager?.isSustainedPerformanceModeSupported == true
+        }.getOrDefault(false)
+    }
     val isPixelDevice: Boolean = isGooglePixelDevice()
 
     @Volatile
@@ -124,13 +128,9 @@ class PixelPerformanceMonitor(context: Context) {
     private var preferHighDef: Boolean = true
 
     private val monitorLock = Any()
-    private val mainHandler = Handler(Looper.getMainLooper())
 
-    private var lastThermalStatus: Int = try {
-        powerManager?.currentThermalStatus ?: PowerManager.THERMAL_STATUS_NONE
-    } catch (_: Throwable) {
-        PowerManager.THERMAL_STATUS_NONE
-    }
+    @Volatile
+    private var lastThermalStatus: Int = PowerManager.THERMAL_STATUS_NONE
 
     @Volatile
     private var lastThermalHeadroom: Float = Float.NaN
@@ -153,15 +153,8 @@ class PixelPerformanceMonitor(context: Context) {
         recomputePolicy()
     }
 
-    private val headroomPollRunnable = object : Runnable {
-        override fun run() {
-            if (!isRegistered || !isThermalHeadroomSupported) return
-            pollThermalHeadroomIfDue()
-            if (isRegistered && isThermalHeadroomSupported) {
-                mainHandler.postDelayed(this, MIN_HEADROOM_POLL_INTERVAL_MS)
-            }
-        }
-    }
+    private var pollExecutor: ScheduledExecutorService? = null
+    private var headroomPollFuture: ScheduledFuture<*>? = null
 
     @Volatile
     private var isRegistered = false
@@ -200,18 +193,35 @@ class PixelPerformanceMonitor(context: Context) {
     }
 
     fun startMonitoring() {
-        if (isRegistered) return
-        try {
-            powerManager?.let { pm ->
-                lastThermalStatus = pm.currentThermalStatus
-                pm.addThermalStatusListener(thermalListener)
-                isRegistered = true
+        val pm = powerManager ?: return
+        synchronized(monitorLock) {
+            if (isRegistered) return
+            isRegistered = true
+            val executor = pollExecutor?.takeIf { !it.isShutdown }
+                ?: Executors.newSingleThreadScheduledExecutor { r ->
+                    Thread(r, "PixelThermalMonitor").apply { isDaemon = true }
+                }.also { pollExecutor = it }
+
+            try {
+                pm.addThermalStatusListener(executor, thermalListener)
+            } catch (t: Throwable) {
+                try {
+                    pm.addThermalStatusListener(thermalListener)
+                } catch (t2: Throwable) {
+                    isRegistered = false
+                    Log.w(TAG, "Unable to register thermal listener: ${t2.message}")
+                    return
+                }
+            }
+
+            executor.execute {
+                if (!isRegistered) return@execute
+                try {
+                    lastThermalStatus = pm.currentThermalStatus
+                } catch (_: Throwable) {
+                }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isThermalHeadroomSupported) {
                     pollThermalHeadroomIfDue()
-                    if (isThermalHeadroomSupported) {
-                        mainHandler.removeCallbacks(headroomPollRunnable)
-                        mainHandler.postDelayed(headroomPollRunnable, MIN_HEADROOM_POLL_INTERVAL_MS)
-                    }
                 }
                 recomputePolicy()
                 Log.i(
@@ -219,15 +229,30 @@ class PixelPerformanceMonitor(context: Context) {
                     "Thermal monitor active (pixel=$isPixelDevice, sustainedPerf=$isSustainedPerformanceSupported, headroomSupported=$isThermalHeadroomSupported, status=$lastThermalStatus)"
                 )
             }
-        } catch (t: Throwable) {
-            Log.w(TAG, "Unable to register thermal listener: ${t.message}")
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isThermalHeadroomSupported) {
+                headroomPollFuture?.cancel(false)
+                headroomPollFuture = executor.scheduleWithFixedDelay(
+                    {
+                        if (isRegistered && isThermalHeadroomSupported) {
+                            pollThermalHeadroomIfDue()
+                        }
+                    },
+                    MIN_HEADROOM_POLL_INTERVAL_MS,
+                    MIN_HEADROOM_POLL_INTERVAL_MS,
+                    TimeUnit.MILLISECONDS
+                )
+            }
         }
     }
 
     fun stopMonitoring() {
-        mainHandler.removeCallbacks(headroomPollRunnable)
-        if (!isRegistered) return
-        isRegistered = false
+        synchronized(monitorLock) {
+            headroomPollFuture?.cancel(false)
+            headroomPollFuture = null
+            if (!isRegistered) return
+            isRegistered = false
+        }
         try {
             powerManager?.removeThermalStatusListener(thermalListener)
         } catch (_: Throwable) {

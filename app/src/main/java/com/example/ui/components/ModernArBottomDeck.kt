@@ -14,8 +14,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.*
+import com.example.ui.theme.AppIcons
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -369,7 +371,7 @@ fun ModernArBottomDeck(
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
-                                            Icons.Rounded.DeleteSweep,
+                                            AppIcons.DeleteSweep,
                                             contentDescription = tr("ar_clear_all_points"),
                                             tint = MaterialTheme.colorScheme.onErrorContainer,
                                             modifier = Modifier.size((21 * uiButtonScale).dp)
@@ -535,7 +537,7 @@ private fun LiveDistanceBadge(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Icon(
-                if (subMode == 5 && capturedPointsCount == 2) Icons.Rounded.Architecture else Icons.Rounded.Straighten,
+                if (subMode == 5 && capturedPointsCount == 2) AppIcons.Architecture else AppIcons.Straighten,
                 null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(15.dp)
@@ -589,26 +591,26 @@ private fun MeasurementLiveSummaryCard(
             val area = viewModel.calculatePolygonArea()
             val ping = tr("ar_summary_ping_fmt", String.format(Locale.US, "%.2f", area * 0.3025))
             val sqft = String.format(Locale.US, "%.1f sq ft", area * 10.7639)
-            Triple(viewModel.formatArea(area, selectedUnit), "$ping · $sqft", Icons.Rounded.SquareFoot)
+            Triple(viewModel.formatArea(area, selectedUnit), "$ping · $sqft", AppIcons.SquareFoot)
         }
         "HEIGHT" -> {
             val h = viewModel.calculateVerticalHeight()
             val cm = String.format(Locale.US, "%.1f cm", h * 100)
             val ft = String.format(Locale.US, "%.2f ft", h * 3.28084)
             val inch = String.format(Locale.US, "%.1f in", h * 39.3701)
-            Triple(tr("ar_summary_height_fmt", viewModel.formatLength(h, selectedUnit)), "$cm · $ft · $inch", Icons.Rounded.Height)
+            Triple(tr("ar_summary_height_fmt", viewModel.formatLength(h, selectedUnit)), "$cm · $ft · $inch", AppIcons.Height)
         }
         "VOLUME" -> {
             val meshRes = surroundVolumeResult?.takeIf { it.success }
             if (meshRes != null) {
                 val liters = String.format(Locale.US, "%.1f L", meshRes.volumeCubicMeters * 1000.0)
                 val dims = "${viewModel.formatLength(meshRes.lengthMeters, selectedUnit)} × ${viewModel.formatLength(meshRes.widthMeters, selectedUnit)} × ${viewModel.formatLength(meshRes.heightMeters, selectedUnit)}"
-                Triple(viewModel.formatVolume(meshRes.volumeCubicMeters, selectedUnit), "$dims · $liters", Icons.Rounded.ViewInAr)
+                Triple(viewModel.formatVolume(meshRes.volumeCubicMeters, selectedUnit), "$dims · $liters", AppIcons.ViewInAr)
             } else {
                 val box = viewModel.calculateBoundingBox()
                 val liters = String.format(Locale.US, "%.1f L", box.volume * 1000.0)
                 val dims = "${viewModel.formatLength(box.lengthX, selectedUnit)} × ${viewModel.formatLength(box.widthZ, selectedUnit)} × ${viewModel.formatLength(box.heightY, selectedUnit)}"
-                Triple(viewModel.formatVolume(box.volume, selectedUnit), "$dims · $liters", Icons.Rounded.ViewInAr)
+                Triple(viewModel.formatVolume(box.volume, selectedUnit), "$dims · $liters", AppIcons.ViewInAr)
             }
         }
         "CIRCLE" -> {
@@ -618,20 +620,20 @@ private fun MeasurementLiveSummaryCard(
             Triple(
                 tr("ar_summary_diam_fmt", viewModel.formatLength(diameter, selectedUnit)),
                 tr("ar_summary_circum_fmt", viewModel.formatLength(circum, selectedUnit)),
-                Icons.Rounded.Adjust
+                AppIcons.Adjust
             )
         }
         "ANGLE" -> {
             val deg = viewModel.calculateAngle()
             val rad = String.format(Locale.US, "%.3f rad", Math.toRadians(deg.toDouble()))
-            Triple(tr("ar_summary_angle_fmt", Math.round(deg).toString()), rad, Icons.Rounded.Architecture)
+            Triple(tr("ar_summary_angle_fmt", Math.round(deg).toString()), rad, AppIcons.Architecture)
         }
         else -> {
             val dist = viewModel.calculateTotalDistance()
             val cm = String.format(Locale.US, "%.1f cm", dist * 100)
             val ft = String.format(Locale.US, "%.2f ft", dist * 3.28084)
             val inch = String.format(Locale.US, "%.1f in", dist * 39.3701)
-            Triple(viewModel.formatLength(dist, selectedUnit), "$cm · $ft · $inch", Icons.Rounded.Straighten)
+            Triple(viewModel.formatLength(dist, selectedUnit), "$cm · $ft · $inch", AppIcons.Straighten)
         }
     }
 
@@ -729,7 +731,7 @@ private fun MeasurementLiveSummaryCard(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            if (isCopied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
+                            if (isCopied) Icons.Rounded.Check else AppIcons.ContentCopy,
                             contentDescription = tr("ar_copy_values"),
                             tint = if (isCopied) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(18.dp)
@@ -774,7 +776,7 @@ private fun MeasurementLiveSummaryCard(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            if (isSaved) Icons.Rounded.BookmarkAdded else Icons.Rounded.BookmarkAdd,
+                            if (isSaved) AppIcons.BookmarkAdded else AppIcons.BookmarkAdd,
                             contentDescription = tr("ar_save_to_history"),
                             tint = if (isSaved) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(18.dp)

@@ -17,13 +17,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AddAPhoto
-import androidx.compose.material.icons.rounded.Anchor
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.RestartAlt
-import androidx.compose.material.icons.rounded.Thermostat
-import androidx.compose.material.icons.rounded.ViewInAr
-import androidx.compose.material.icons.rounded.WarningAmber
+import com.example.ui.theme.AppIcons
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -208,7 +203,7 @@ fun SurroundVolumeHud(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Icon(Icons.Rounded.Thermostat, null, Modifier.size(15.dp))
+                        Icon(AppIcons.Thermostat, null, Modifier.size(15.dp))
                         Text(
                             text = tr("vol_thermal_paused_hint"),
                             style = MaterialTheme.typography.labelSmall,
@@ -240,7 +235,7 @@ fun SurroundVolumeHud(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Rounded.WarningAmber, null, Modifier.size(18.dp))
+                            Icon(AppIcons.WarningAmber, null, Modifier.size(18.dp))
                             Text(
                                 text = msg,
                                 style = MaterialTheme.typography.bodySmall,
@@ -262,7 +257,7 @@ fun SurroundVolumeHud(
                         .heightIn(min = 48.dp)
                         .testTag("surround_lock_anchor_btn")
                 ) {
-                    Icon(Icons.Rounded.Anchor, null, Modifier.size(18.dp))
+                    Icon(AppIcons.Anchor, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = tr("vol_lock_anchor_btn"),
@@ -285,7 +280,7 @@ fun SurroundVolumeHud(
                             .heightIn(min = 48.dp)
                             .testTag("surround_capture_frame_btn")
                     ) {
-                        Icon(Icons.Rounded.AddAPhoto, null, Modifier.size(18.dp))
+                        Icon(AppIcons.AddAPhoto, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(
                             text = tr("vol_capture_frame_btn"),
@@ -309,7 +304,7 @@ fun SurroundVolumeHud(
                         if (isReconstructing) {
                             ExpressiveContainedLoadingIndicator(containerSize = 24.dp, indicatorSize = 14.dp)
                         } else {
-                            Icon(Icons.Rounded.ViewInAr, null, Modifier.size(18.dp))
+                            Icon(AppIcons.ViewInAr, null, Modifier.size(18.dp))
                         }
                         Spacer(Modifier.width(6.dp))
                         Text(
@@ -328,7 +323,7 @@ fun SurroundVolumeHud(
                             .testTag("surround_reset_btn")
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.RestartAlt,
+                            imageVector = AppIcons.RestartAlt,
                             contentDescription = tr("vol_reset_btn")
                         )
                     }

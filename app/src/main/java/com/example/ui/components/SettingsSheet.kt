@@ -12,8 +12,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.*
+import com.example.ui.theme.AppIcons
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -143,7 +147,7 @@ fun SettingsSheet(
             // ==========================================
             SettingsCategoryHeader(
                 title = "測量與顯示偏好",
-                icon = Icons.Rounded.Straighten,
+                icon = AppIcons.Straighten,
                 tint = MaterialTheme.colorScheme.primary
             )
 
@@ -175,7 +179,7 @@ fun SettingsSheet(
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
-                                        imageVector = Icons.Rounded.SquareFoot,
+                                        imageVector = AppIcons.SquareFoot,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(20.dp)
@@ -242,7 +246,7 @@ fun SettingsSheet(
 
                     // 1.2 Screen Ruler Physical Calibration Item
                     M3SettingsActionItem(
-                        icon = Icons.Rounded.AspectRatio,
+                        icon = AppIcons.AspectRatio,
                         title = "螢幕尺實體精準度校準",
                         subtitle = "當前係數: ${String.format(java.util.Locale.US, "%.3fx", rulerCalibration)} · 微調兩側螢幕刻度",
                         trailingContent = {
@@ -269,7 +273,7 @@ fun SettingsSheet(
 
                     // 1.3 High Definition Quality (Ultra HD)
                     M3SettingsSwitchItem(
-                        icon = Icons.Rounded.Hd,
+                        icon = AppIcons.Hd,
                         title = "超高清晰度畫質 (Ultra HD / 1080p+)",
                         subtitle = "開啟高解析度相機感測器採樣與降噪銳化演算法",
                         checked = highDefinitionQualityEnabled,
@@ -281,7 +285,7 @@ fun SettingsSheet(
 
                     // 1.4 60Hz High FPS Camera Preview
                     M3SettingsSwitchItem(
-                        icon = Icons.Rounded.Speed,
+                        icon = AppIcons.Speed,
                         title = "相機高影格率預覽 (60 FPS)",
                         subtitle = "啟用相機高影格率通道，空間移動更加流暢",
                         checked = highFpsModeEnabled,
@@ -293,7 +297,7 @@ fun SettingsSheet(
 
                     // 1.5 Smart Sensor Fusion Anti-Shake
                     M3SettingsSwitchItem(
-                        icon = Icons.Rounded.AutoFixHigh,
+                        icon = AppIcons.AutoFixHigh,
                         title = "智慧感應器防手震校正",
                         subtitle = "自動融合陀螺儀與重力向量消除微小手震飄移",
                         checked = sensorCorrectionEnabled,
@@ -305,7 +309,7 @@ fun SettingsSheet(
 
                     // 1.6 Haptic Feedback
                     M3SettingsSwitchItem(
-                        icon = Icons.Rounded.Vibration,
+                        icon = AppIcons.Vibration,
                         title = "觸覺震動回饋",
                         subtitle = "錨點吸附、測量閉合與按鍵操作時提供微震反饋",
                         checked = vibrateOnAlign,
@@ -317,7 +321,7 @@ fun SettingsSheet(
 
                     // 1.7 Feature Point Cloud
                     M3SettingsSwitchItem(
-                        icon = Icons.Rounded.Grain,
+                        icon = AppIcons.Grain,
                         title = "顯示特徵點雲",
                         subtitle = "即時在空間中渲染深度偵測特徵點",
                         checked = showPointCloud,
@@ -349,7 +353,7 @@ fun SettingsSheet(
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
-                                            imageVector = Icons.Rounded.LightMode,
+                                            imageVector = AppIcons.LightMode,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(20.dp)
@@ -435,7 +439,7 @@ fun SettingsSheet(
             // ==========================================
             SettingsCategoryHeader(
                 title = "資料管理與技術支援",
-                icon = Icons.Rounded.Security,
+                icon = AppIcons.Security,
                 tint = MaterialTheme.colorScheme.outline
             )
 
@@ -452,14 +456,14 @@ fun SettingsSheet(
                 Column(modifier = Modifier.padding(vertical = 4.dp)) {
                     // Clear Records Destructive Action Item
                     M3SettingsActionItem(
-                        icon = Icons.Rounded.DeleteForever,
+                        icon = AppIcons.DeleteForever,
                         title = "清除所有測量紀錄",
                         subtitle = "永久刪除所有歷史測量數據、截圖與標註",
                         iconTint = MaterialTheme.colorScheme.error,
                         iconContainerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
                         trailingContent = {
                             Icon(
-                                imageVector = Icons.Rounded.ChevronRight,
+                                imageVector = AppIcons.ChevronRight,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.error
                             )
@@ -474,7 +478,7 @@ fun SettingsSheet(
                     // Feedback Email Item
                     val feedbackEmail = "jeremy1030623@gmail.com"
                     M3SettingsActionItem(
-                        icon = Icons.Rounded.Mail,
+                        icon = AppIcons.Mail,
                         title = "問題回饋與功能建議",
                         subtitle = "$feedbackEmail · 點擊發送回饋郵件",
                         iconTint = MaterialTheme.colorScheme.primary,
@@ -488,7 +492,7 @@ fun SettingsSheet(
                                 modifier = Modifier.size(36.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.ContentCopy,
+                                    imageVector = AppIcons.ContentCopy,
                                     contentDescription = "複製電子信箱",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp)
@@ -749,7 +753,7 @@ private fun M3SettingsActionItem(
         },
         trailingContent = trailingContent ?: {
             Icon(
-                imageVector = Icons.Rounded.ChevronRight,
+                imageVector = AppIcons.ChevronRight,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )

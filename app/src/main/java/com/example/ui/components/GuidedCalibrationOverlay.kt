@@ -18,8 +18,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.*
+import com.example.ui.theme.AppIcons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -174,7 +177,7 @@ fun GuidedCalibrationOverlayContent(
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
-                                            imageVector = Icons.Rounded.Straighten,
+                                            imageVector = AppIcons.Straighten,
                                             contentDescription = null,
                                             tint = cs.onPrimaryContainer,
                                             modifier = Modifier.size(20.dp)
@@ -353,7 +356,7 @@ fun GuidedCalibrationOverlayContent(
                                     .heightIn(min = 48.dp)
                                     .testTag("calib_reset_unity_button")
                             ) {
-                                Icon(Icons.Rounded.RestartAlt, null, Modifier.size(18.dp))
+                                Icon(AppIcons.RestartAlt, null, Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
                                 Text(
                                     text = tr("calib_reset_unity_btn"),
@@ -399,7 +402,7 @@ fun GuidedCalibrationOverlayContent(
                                     .heightIn(min = 48.dp)
                                     .testTag("calib_start_aiming_button")
                             ) {
-                                Icon(Icons.Rounded.CenterFocusStrong, null, Modifier.size(18.dp))
+                                Icon(AppIcons.CenterFocusStrong, null, Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(
                                     text = tr("calib_start_btn"),
@@ -534,7 +537,7 @@ fun GuidedCalibrationOverlayContent(
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Verified,
+                                        imageVector = AppIcons.Verified,
                                         contentDescription = null,
                                         tint = cs.onTertiaryContainer,
                                         modifier = Modifier.size(20.dp)
@@ -605,7 +608,7 @@ fun GuidedCalibrationOverlayContent(
                                     verticalAlignment = Alignment.Top
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.WarningAmber,
+                                        imageVector = AppIcons.WarningAmber,
                                         contentDescription = null,
                                         tint = cs.onErrorContainer,
                                         modifier = Modifier.size(20.dp)

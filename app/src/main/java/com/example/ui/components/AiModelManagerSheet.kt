@@ -21,18 +21,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Straighten
-import androidx.compose.material.icons.rounded.Thermostat
-import androidx.compose.material.icons.rounded.Verified
-import androidx.compose.material.icons.rounded.WarningAmber
+import com.example.ui.theme.AppIcons
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -120,7 +111,7 @@ fun AiModelManagerSheet(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Rounded.Memory,
+                                imageVector = AppIcons.Memory,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.size(22.dp)
@@ -209,19 +200,19 @@ fun AiModelManagerContent(
             ExpressiveButtonOption(
                 value = AiEngineMode.LIGHT_FAST,
                 label = TranslationManager.getString("ai_tier_light", currentLang),
-                icon = Icons.Rounded.Bolt,
+                icon = AppIcons.Bolt,
                 testTag = "ai_tier_light_btn"
             ),
             ExpressiveButtonOption(
                 value = AiEngineMode.PRECISION_HEAVY,
                 label = TranslationManager.getString("ai_tier_precision", currentLang),
-                icon = Icons.Rounded.AutoAwesome,
+                icon = AppIcons.AutoAwesome,
                 testTag = "ai_tier_precision_btn"
             ),
             ExpressiveButtonOption(
                 value = AiEngineMode.GEOMETRIC_FALLBACK,
                 label = TranslationManager.getString("ai_tier_geometric", currentLang),
-                icon = Icons.Rounded.Straighten,
+                icon = AppIcons.Straighten,
                 testTag = "ai_tier_geometric_btn"
             )
         )
@@ -264,7 +255,7 @@ fun AiModelManagerContent(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Thermostat,
+                    imageVector = AppIcons.Thermostat,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(18.dp)
@@ -310,7 +301,7 @@ fun AiModelManagerContent(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.WarningAmber,
+                        imageVector = AppIcons.WarningAmber,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
@@ -553,7 +544,7 @@ private fun AiModelCatalogCard(
                             .heightIn(min = 48.dp)
                             .testTag("ai_model_action_${item.modelId}")
                     ) {
-                        Icon(Icons.Rounded.CloudDownload, null, Modifier.size(18.dp))
+                        Icon(AppIcons.CloudDownload, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(tr("ai_btn_download"), fontFamily = GoogleSansRounded, fontWeight = FontWeight.Bold)
                     }
@@ -607,7 +598,7 @@ private fun AiModelCatalogCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Verified,
+                            imageVector = AppIcons.Verified,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(16.dp)
@@ -637,7 +628,7 @@ private fun AiModelCatalogCard(
                                     .heightIn(min = 48.dp)
                                     .testTag("ai_model_action_${item.modelId}")
                             ) {
-                                Icon(Icons.Rounded.Download, null, Modifier.size(18.dp))
+                                Icon(AppIcons.Download, null, Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(tr("ai_btn_update"), fontFamily = GoogleSansRounded, fontWeight = FontWeight.Bold)
                             }
@@ -651,7 +642,7 @@ private fun AiModelCatalogCard(
                                 .then(if (!(item.hasUpdate || dl.hasUpdate)) Modifier.fillMaxWidth() else Modifier)
                                 .testTag("ai_model_delete_${item.modelId}")
                         ) {
-                            Icon(Icons.Rounded.DeleteOutline, null, Modifier.size(18.dp))
+                            Icon(AppIcons.DeleteOutline, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(tr("ai_btn_delete"), fontFamily = GoogleSansRounded, fontWeight = FontWeight.Medium)
                         }

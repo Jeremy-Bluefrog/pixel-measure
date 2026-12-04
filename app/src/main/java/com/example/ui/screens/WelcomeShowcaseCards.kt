@@ -21,15 +21,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.CenterFocusStrong
-import androidx.compose.material.icons.rounded.PhotoCamera
-import androidx.compose.material.icons.rounded.SquareFoot
-import androidx.compose.material.icons.rounded.Straighten
-import androidx.compose.material.icons.rounded.Videocam
-import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material3.Card
+import com.example.ui.theme.AppIcons
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -70,36 +63,49 @@ import kotlin.math.sin
 @Composable
 internal fun WelcomeArHeroShowcase(
     backdropState: GradientBlurBackdropState? = null,
+    isActive: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    val infinite = rememberInfiniteTransition(label = "welcomeHeroAnim")
-    val pulse by infinite.animateFloat(
-        initialValue = 0.92f,
-        targetValue = 1.08f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "reticlePulse"
-    )
-    val sweep by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(6000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "ringRotation"
-    )
-    val orbitAngle by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(10000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "orbitAngle"
-    )
+    val pulse: Float
+    val sweep: Float
+    val orbitAngle: Float
+    if (isActive) {
+        val infinite = rememberInfiniteTransition(label = "welcomeHeroAnim")
+        val p by infinite.animateFloat(
+            initialValue = 0.92f,
+            targetValue = 1.08f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1800, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "reticlePulse"
+        )
+        val s by infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(6000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "ringRotation"
+        )
+        val o by infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(10000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "orbitAngle"
+        )
+        pulse = p
+        sweep = s
+        orbitAngle = o
+    } else {
+        pulse = 1f
+        sweep = 0f
+        orbitAngle = 0f
+    }
 
     val isDark = LocalAppDarkTheme.current
     val primaryColor = MaterialTheme.colorScheme.primary
@@ -234,7 +240,7 @@ internal fun WelcomeArHeroShowcase(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Rounded.ViewInAr,
+                                imageVector = AppIcons.ViewInAr,
                                 contentDescription = tr("wel_card_ar_icon_desc"),
                                 tint = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.size(42.dp)
@@ -254,7 +260,7 @@ internal fun WelcomeArHeroShowcase(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Rounded.Straighten,
+                                imageVector = AppIcons.Straighten,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier.size(21.dp)
@@ -274,7 +280,7 @@ internal fun WelcomeArHeroShowcase(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Rounded.SquareFoot,
+                                imageVector = AppIcons.SquareFoot,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onTertiaryContainer,
                                 modifier = Modifier.size(20.dp)
@@ -310,7 +316,7 @@ internal fun WelcomeArHeroShowcase(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Rounded.CenterFocusStrong,
+                                imageVector = AppIcons.CenterFocusStrong,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.size(13.dp)
@@ -336,27 +342,37 @@ internal fun WelcomeArHeroShowcase(
 @Composable
 internal fun WelcomeCaptureShowcase(
     backdropState: GradientBlurBackdropState? = null,
+    isActive: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    val infinite = rememberInfiniteTransition(label = "welcomeCaptureAnim")
-    val progress by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "lineScanProgress"
-    )
-    val recAlpha by infinite.animateFloat(
-        initialValue = 0.3f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(700, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "recBlink"
-    )
+    val progress: Float
+    val recAlpha: Float
+    if (isActive) {
+        val infinite = rememberInfiniteTransition(label = "welcomeCaptureAnim")
+        val p by infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(2800, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "lineScanProgress"
+        )
+        val r by infinite.animateFloat(
+            initialValue = 0.3f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(700, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "recBlink"
+        )
+        progress = p
+        recAlpha = r
+    } else {
+        progress = 0.5f
+        recAlpha = 0.85f
+    }
 
     val isDark = LocalAppDarkTheme.current
     val primary = MaterialTheme.colorScheme.primary
@@ -473,7 +489,7 @@ internal fun WelcomeCaptureShowcase(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Rounded.PhotoCamera,
+                                imageVector = AppIcons.PhotoCamera,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.size(19.dp)
@@ -488,7 +504,7 @@ internal fun WelcomeCaptureShowcase(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Rounded.Videocam,
+                                imageVector = AppIcons.Videocam,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier.size(19.dp)
@@ -557,7 +573,7 @@ internal fun WelcomeCaptureShowcase(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Rounded.AutoAwesome,
+                                imageVector = AppIcons.AutoAwesome,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSecondary,
                                 modifier = Modifier.size(13.dp)
@@ -583,18 +599,25 @@ internal fun WelcomeCaptureShowcase(
 @Composable
 internal fun WelcomeToolsShowcase(
     backdropState: GradientBlurBackdropState? = null,
+    isActive: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    val infinite = rememberInfiniteTransition(label = "welcomeToolsAnim")
-    val caliperSweep by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "caliperSweep"
-    )
+    val caliperSweep: Float
+    if (isActive) {
+        val infinite = rememberInfiniteTransition(label = "welcomeToolsAnim")
+        val c by infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(2800, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "caliperSweep"
+        )
+        caliperSweep = c
+    } else {
+        caliperSweep = 0.5f
+    }
 
     val isDark = LocalAppDarkTheme.current
     val primary = MaterialTheme.colorScheme.primary
@@ -742,7 +765,7 @@ internal fun WelcomeToolsShowcase(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Rounded.Straighten,
+                                imageVector = AppIcons.Straighten,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onTertiary,
                                 modifier = Modifier.size(13.dp)

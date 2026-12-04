@@ -13,8 +13,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.*
+import com.example.ui.theme.AppIcons
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -221,7 +224,7 @@ fun ThemeAndAppearancePage(
     SettingsSubPageScaffold(
         title = tr("set_sub_theme_title"),
         subtitle = tr("set_sub_theme_sub"),
-        icon = Icons.Rounded.DarkMode,
+        icon = AppIcons.DarkMode,
         testTag = "settings_theme_page",
         onNavigateBack = onNavigateBack
     ) {
@@ -304,7 +307,7 @@ fun DefaultUnitPage(
     SettingsSubPageScaffold(
         title = tr("set_sub_unit_title"),
         subtitle = tr("set_sub_unit_sub"),
-        icon = Icons.Rounded.Straighten,
+        icon = AppIcons.Straighten,
         testTag = "settings_unit_page",
         onNavigateBack = onNavigateBack
     ) {
@@ -425,7 +428,7 @@ fun ArVisualStylePage(
     SettingsSubPageScaffold(
         title = tr("set_sub_visual_title"),
         subtitle = tr("set_sub_visual_sub"),
-        icon = Icons.Rounded.Palette,
+        icon = AppIcons.Palette,
         testTag = "settings_visual_style_page",
         onNavigateBack = onNavigateBack
     ) {
@@ -725,12 +728,12 @@ fun SmartAssistPage(
     SettingsSubPageScaffold(
         title = tr("set_sub_assist_title"),
         subtitle = tr("set_sub_assist_sub"),
-        icon = Icons.Rounded.AutoFixHigh,
+        icon = AppIcons.AutoFixHigh,
         testTag = "settings_smart_assist_page",
         onNavigateBack = onNavigateBack
     ) {
         DialogSwitchRow(
-            icon = Icons.Rounded.Vibration,
+            icon = AppIcons.Vibration,
             title = tr("set_assist_vibrate_title"),
             subtitle = tr("set_assist_vibrate_sub"),
             checked = vibrateOnAlign,
@@ -738,7 +741,7 @@ fun SmartAssistPage(
             testTag = "switch_vibrate"
         )
         DialogSwitchRow(
-            icon = Icons.Rounded.Sensors,
+            icon = AppIcons.Sensors,
             title = tr("set_assist_antijitter_title"),
             subtitle = tr("set_assist_antijitter_sub"),
             checked = antiJitterEnabled,
@@ -746,7 +749,7 @@ fun SmartAssistPage(
             testTag = "switch_sensor_fusion_master"
         )
         DialogSwitchRow(
-            icon = Icons.Rounded.Architecture,
+            icon = AppIcons.Architecture,
             title = tr("set_assist_ortho_title"),
             subtitle = tr("set_assist_ortho_sub"),
             checked = orthogonalSnapEnabled,
@@ -754,7 +757,7 @@ fun SmartAssistPage(
             testTag = "switch_orthogonal_snap"
         )
         DialogSwitchRow(
-            icon = Icons.Rounded.VerticalAlignBottom,
+            icon = AppIcons.VerticalAlignBottom,
             title = tr("set_assist_gravity_title"),
             subtitle = tr("set_assist_gravity_sub"),
             checked = gravityAlignmentEnabled,
@@ -762,7 +765,7 @@ fun SmartAssistPage(
             testTag = "switch_gravity_alignment"
         )
         DialogSwitchRow(
-            icon = Icons.Rounded.Grain,
+            icon = AppIcons.Grain,
             title = tr("set_assist_pointcloud_title"),
             subtitle = tr("set_assist_pointcloud_sub"),
             checked = showPointCloud,
@@ -867,7 +870,7 @@ fun SmartAssistPage(
                         .heightIn(min = 48.dp)
                         .testTag("btn_open_guided_calibration")
                 ) {
-                    Icon(Icons.Rounded.Straighten, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(AppIcons.Straighten, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -928,7 +931,7 @@ fun CameraQualityPage(
     SettingsSubPageScaffold(
         title = tr("set_sub_cam_title"),
         subtitle = tr("set_sub_cam_sub"),
-        icon = Icons.Rounded.CameraAlt,
+        icon = AppIcons.CameraAlt,
         testTag = "settings_camera_quality_page",
         onNavigateBack = onNavigateBack
     ) {
@@ -993,7 +996,7 @@ fun CameraQualityPage(
         }
 
         DialogSwitchRow(
-            icon = Icons.Rounded.Speed,
+            icon = AppIcons.Speed,
             title = tr("set_cam_60fps_title"),
             subtitle = tr("set_cam_60fps_sub"),
             checked = highFpsModeEnabled,
@@ -1002,7 +1005,7 @@ fun CameraQualityPage(
         )
 
         DialogSwitchRow(
-            icon = Icons.Rounded.Hd,
+            icon = AppIcons.Hd,
             title = tr("set_cam_uhd_title"),
             subtitle = tr("set_cam_uhd_sub"),
             checked = highDefinitionQualityEnabled,
@@ -1011,7 +1014,7 @@ fun CameraQualityPage(
         )
 
         DialogSwitchRow(
-            icon = Icons.Rounded.ColorLens,
+            icon = AppIcons.ColorLens,
             title = tr("set_cam_p3_title"),
             subtitle = tr("set_cam_p3_sub"),
             checked = useDisplayP3ColorSpace,
@@ -1020,7 +1023,7 @@ fun CameraQualityPage(
         )
 
         DialogSwitchRow(
-            icon = Icons.Rounded.CleaningServices,
+            icon = AppIcons.CleaningServices,
             title = tr("set_cam_dirt_title"),
             subtitle = tr("set_cam_dirt_sub"),
             checked = isLensDirtWarningEnabled,
@@ -1117,7 +1120,7 @@ fun InterfaceCustomizationPage(
     SettingsSubPageScaffold(
         title = tr("set_sub_iface_title"),
         subtitle = tr("set_sub_iface_sub"),
-        icon = Icons.Rounded.Tune,
+        icon = AppIcons.Tune,
         testTag = "settings_interface_page",
         onNavigateBack = onNavigateBack
     ) {
@@ -1167,7 +1170,7 @@ fun InterfaceCustomizationPage(
         }
 
         DialogSwitchRow(
-            icon = Icons.Rounded.WbSunny,
+            icon = AppIcons.WbSunny,
             title = tr("set_iface_keep_on_title"),
             subtitle = tr("set_iface_keep_on_sub"),
             checked = keepScreenOn,
@@ -1176,7 +1179,7 @@ fun InterfaceCustomizationPage(
         )
 
         DialogSwitchRow(
-            icon = Icons.Rounded.ContentCopy,
+            icon = AppIcons.ContentCopy,
             title = tr("set_iface_autocopy_title"),
             subtitle = tr("set_iface_autocopy_sub"),
             checked = autoCopyOnComplete,
@@ -1214,7 +1217,7 @@ fun ToolsCustomizationPage(
     SettingsSubPageScaffold(
         title = tr("set_sub_tools_title"),
         subtitle = tr("set_sub_tools_sub"),
-        icon = Icons.Rounded.Colorize,
+        icon = AppIcons.Colorize,
         testTag = "settings_tools_custom_page",
         onNavigateBack = onNavigateBack
     ) {
@@ -1272,7 +1275,7 @@ fun ToolsCustomizationPage(
         }
 
         DialogSwitchRow(
-            icon = Icons.Rounded.SwapHoriz,
+            icon = AppIcons.SwapHoriz,
             title = tr("set_tools_dual_title"),
             subtitle = tr("set_tools_dual_sub"),
             checked = rulerDualUnit,
@@ -1323,7 +1326,7 @@ fun MeasurementTutorialPage(
     SettingsSubPageScaffold(
         title = tr("set_sub_tut_title"),
         subtitle = tr("set_sub_tut_sub"),
-        icon = Icons.Rounded.AutoAwesome,
+        icon = AppIcons.AutoAwesome,
         testTag = "settings_tutorial_page",
         onNavigateBack = onNavigateBack
     ) {
@@ -1353,7 +1356,7 @@ fun MeasurementTutorialPage(
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
         ) {
-            Icon(Icons.Rounded.PlayCircleOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(AppIcons.PlayCircleOutline, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(8.dp))
             Text(tr("set_tut_replay_btn"), fontFamily = GoogleSansRounded, fontWeight = FontWeight.Bold)
         }
@@ -1438,7 +1441,7 @@ fun AboutFeedbackPage(
                             .weight(1f)
                             .heightIn(min = 48.dp)
                     ) {
-                        Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(AppIcons.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(tr("set_about_copy_email"), fontFamily = GoogleSansRounded)
                     }
@@ -1449,7 +1452,7 @@ fun AboutFeedbackPage(
                             .weight(1f)
                             .heightIn(min = 48.dp)
                     ) {
-                        Icon(Icons.Rounded.Mail, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(AppIcons.Mail, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(tr("set_about_send_feedback"), fontFamily = GoogleSansRounded)
                     }
@@ -1467,7 +1470,7 @@ fun AiModelsSettingsPage(
     SettingsSubPageScaffold(
         title = tr("ai_engine_title"),
         subtitle = tr("ai_engine_desc"),
-        icon = Icons.Rounded.Memory,
+        icon = AppIcons.Memory,
         testTag = "settings_ai_models_page",
         onNavigateBack = onNavigateBack
     ) {

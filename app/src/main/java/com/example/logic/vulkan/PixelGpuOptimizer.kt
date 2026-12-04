@@ -201,7 +201,8 @@ object PixelGpuOptimizer {
         socModel: String = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL else "",
         manufacturer: String = Build.MANUFACTURER ?: "",
         brand: String = Build.BRAND ?: "",
-        rendererHint: String = ""
+        rendererHint: String = "",
+        vulkanCapabilities: VulkanDeviceManager.VulkanCapabilities? = null
     ): PixelGpuProfile {
         val isPixel = manufacturer.equals("Google", ignoreCase = true) ||
             brand.equals("google", ignoreCase = true) ||
@@ -262,7 +263,7 @@ object PixelGpuOptimizer {
             else -> 32
         }
 
-        val vulkanCaps = try {
+        val vulkanCaps = vulkanCapabilities ?: try {
             VulkanDeviceManager.checkCapabilities(context)
         } catch (_: Throwable) {
             null

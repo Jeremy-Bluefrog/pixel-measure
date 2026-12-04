@@ -5,9 +5,8 @@ import android.app.Application
 import android.content.Context
 import android.os.Looper
 import androidx.activity.ComponentActivity
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoMode
 import androidx.compose.runtime.CompositionLocalProvider
+import com.example.ui.theme.AppIcons
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.setValue
@@ -248,7 +247,7 @@ class UiFixesAndNavigationRegressionTest {
                 CompositionLocalProvider(LocalAppLanguage provides "zh-TW") {
                     ExpressiveSplitButton(
                         label = "自動偵測",
-                        leadingIcon = Icons.Rounded.AutoMode,
+                        leadingIcon = AppIcons.AutoMode,
                         onPrimaryClick = {},
                         onTrailingClick = {},
                         expanded = false,

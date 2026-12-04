@@ -23,10 +23,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material3.*
+import com.example.ui.theme.AppIcons
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,9 +45,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.logic.TranslationManager
 import com.example.ui.components.BlurDirection
 import com.example.ui.components.gradientBlurSource
-import com.example.ui.components.hardwareBackdropBlur
 import com.example.ui.components.progressiveBackdropBlur
-import com.example.ui.components.progressiveGlass
 import com.example.ui.components.rememberGradientBlurBackdropState
 import com.example.ui.i18n.LocalAppLanguage
 import com.example.ui.i18n.tr
@@ -167,25 +164,51 @@ fun WelcomeScreen(
                     .gradientBlurSource(welcomeBackdropState)
                     .background(colorSurface)
             ) {
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .hardwareBackdropBlur(enabled = true, blurRadius = 110f)
-                ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val c1 = Offset(size.width * 0.15f, size.height * 0.18f)
+                    val r1 = size.width * 0.68f
                     drawCircle(
-                        color = colorPrimary.copy(alpha = if (isDark) 0.24f else 0.16f),
-                        radius = size.width * 0.56f,
-                        center = Offset(size.width * 0.15f, size.height * 0.18f)
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                colorPrimary.copy(alpha = if (isDark) 0.22f else 0.14f),
+                                colorPrimary.copy(alpha = if (isDark) 0.08f else 0.05f),
+                                Color.Transparent
+                            ),
+                            center = c1,
+                            radius = r1
+                        ),
+                        radius = r1,
+                        center = c1
                     )
+                    val c2 = Offset(size.width * 0.88f, size.height * 0.44f)
+                    val r2 = size.width * 0.58f
                     drawCircle(
-                        color = colorTertiary.copy(alpha = if (isDark) 0.20f else 0.14f),
-                        radius = size.width * 0.48f,
-                        center = Offset(size.width * 0.88f, size.height * 0.44f)
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                colorTertiary.copy(alpha = if (isDark) 0.18f else 0.12f),
+                                colorTertiary.copy(alpha = if (isDark) 0.06f else 0.04f),
+                                Color.Transparent
+                            ),
+                            center = c2,
+                            radius = r2
+                        ),
+                        radius = r2,
+                        center = c2
                     )
+                    val c3 = Offset(size.width * 0.32f, size.height * 0.86f)
+                    val r3 = size.width * 0.62f
                     drawCircle(
-                        color = colorSecondary.copy(alpha = if (isDark) 0.18f else 0.11f),
-                        radius = size.width * 0.52f,
-                        center = Offset(size.width * 0.32f, size.height * 0.86f)
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                colorSecondary.copy(alpha = if (isDark) 0.16f else 0.10f),
+                                colorSecondary.copy(alpha = if (isDark) 0.05f else 0.03f),
+                                Color.Transparent
+                            ),
+                            center = c3,
+                            radius = r3
+                        ),
+                        radius = r3,
+                        center = c3
                     )
                 }
             }
@@ -226,7 +249,7 @@ fun WelcomeScreen(
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Straighten,
+                                        imageVector = AppIcons.Straighten,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.onPrimary,
                                         modifier = Modifier.size(18.dp)
@@ -288,10 +311,20 @@ fun WelcomeScreen(
                                 .padding(top = 6.dp, bottom = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
+                            val isCurrentPage = pagerState.currentPage == page
                             when (page) {
-                                0 -> WelcomeArHeroShowcase(backdropState = welcomeBackdropState)
-                                1 -> WelcomeCaptureShowcase(backdropState = welcomeBackdropState)
-                                else -> WelcomeToolsShowcase(backdropState = welcomeBackdropState)
+                                0 -> WelcomeArHeroShowcase(
+                                    backdropState = welcomeBackdropState,
+                                    isActive = isCurrentPage
+                                )
+                                1 -> WelcomeCaptureShowcase(
+                                    backdropState = welcomeBackdropState,
+                                    isActive = isCurrentPage
+                                )
+                                else -> WelcomeToolsShowcase(
+                                    backdropState = welcomeBackdropState,
+                                    isActive = isCurrentPage
+                                )
                             }
 
                             Spacer(modifier = Modifier.height(22.dp))
@@ -347,24 +380,21 @@ fun WelcomeScreen(
                                     ) {
                                         pair.forEach { label ->
                                             val chipShape = RoundedCornerShape(16.dp)
-                                            Box(
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .clip(chipShape)
-                                                    .progressiveGlass(
-                                                        backdropState = welcomeBackdropState,
-                                                        direction = BlurDirection.BOTTOM_TO_TOP,
-                                                        maxBlurRadius = 16.dp,
-                                                        tintColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(
-                                                            alpha = if (isDark) 0.62f else 0.74f
-                                                        ),
-                                                        shape = chipShape,
-                                                        borderColor = if (isDark) {
-                                                            Color.White.copy(alpha = 0.10f)
-                                                        } else {
-                                                            Color.White.copy(alpha = 0.55f)
-                                                        }
-                                                    )
+                                            Surface(
+                                                shape = chipShape,
+                                                color = MaterialTheme.colorScheme.surfaceContainerLow.copy(
+                                                    alpha = if (isDark) 0.72f else 0.88f
+                                                ),
+                                                border = BorderStroke(
+                                                    width = 0.8.dp,
+                                                    color = if (isDark) {
+                                                        Color.White.copy(alpha = 0.12f)
+                                                    } else {
+                                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.50f)
+                                                    }
+                                                ),
+                                                shadowElevation = 0.dp,
+                                                modifier = Modifier.weight(1f)
                                             ) {
                                                 Row(
                                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -672,7 +702,7 @@ private fun WelcomeFinalActionRow(
                 .testTag("welcome_btn_ruler")
         ) {
             Icon(
-                Icons.Rounded.Straighten,
+                AppIcons.Straighten,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp)
             )
@@ -703,7 +733,7 @@ private fun WelcomeFinalActionRow(
                 .testTag("welcome_btn_start_ar")
         ) {
             Icon(
-                Icons.Rounded.CameraAlt,
+                AppIcons.CameraAlt,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp)
             )

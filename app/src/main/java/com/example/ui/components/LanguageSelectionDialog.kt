@@ -10,12 +10,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import com.example.ui.theme.AppIcons
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -183,7 +182,7 @@ fun LanguageSelectionDialog(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    Icons.Rounded.Language,
+                                    AppIcons.Language,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(22.dp)
@@ -508,7 +507,7 @@ private fun LanguageSelectionContent(
                         }
                     }
                     Icon(
-                        Icons.AutoMirrored.Rounded.OpenInNew,
+                        AppIcons.OpenInNew,
                         contentDescription = tr("lang_sys_goto_desc"),
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(18.dp)

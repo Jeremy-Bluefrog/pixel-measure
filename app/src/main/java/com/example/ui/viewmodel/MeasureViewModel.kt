@@ -381,8 +381,12 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
         val aspect = w.toFloat() / h.toFloat()
         com.example.logic.vulkan.VulkanMatrix4.setIdentity(fallbackViewBuffer, 0)
         com.example.logic.vulkan.VulkanMatrix4.perspective(fallbackProjBuffer, 0, 60f, aspect, 0.05f, 50f)
-        if (!fallbackViewBuffer.contentEquals(_viewMatrix.value)) _viewMatrix.value = fallbackViewBuffer
-        if (!fallbackProjBuffer.contentEquals(_projectionMatrix.value)) _projectionMatrix.value = fallbackProjBuffer
+        if (!fallbackViewBuffer.contentEquals(_viewMatrix.value)) {
+            _viewMatrix.value = fallbackViewBuffer.copyOf()
+        }
+        if (!fallbackProjBuffer.contentEquals(_projectionMatrix.value)) {
+            _projectionMatrix.value = fallbackProjBuffer.copyOf()
+        }
     }
 
     suspend fun ensureArCoreInitialized(activity: Activity? = null, forceRetry: Boolean = false): Session? {
@@ -1854,22 +1858,27 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
             val newHighDef = prefs.getBoolean("high_definition_quality_enabled", true)
             val targetFps = refreshRateToTargetFps(newRefreshMode)
             val newHighFps = prefs.getBoolean("high_fps_mode_enabled", targetFps >= 60)
-            refreshRateMode.value = newRefreshMode
-            highFpsModeEnabled.value = newHighFps
-            highDefinitionQualityEnabled.value = newHighDef
-            modernArEngine.preferHighFps = newHighFps
-            modernArEngine.preferHighDef = newHighDef
-            pixelPerformanceMonitor.updateUserPreferences(newHighFps, newHighDef, targetFps)
-            val policy = pixelPerformanceMonitor.policy.value
-            _effectiveTargetFps.value = policy.targetFps
-            vulkanGraphicsPipeline.updateGpuPolicy(policy.tier, policy.targetFps)
-            _gpuRenderPolicy.value = vulkanGraphicsPipeline.currentRenderPolicy
-            _gpuTelemetry.value = vulkanGraphicsPipeline.getTelemetrySnapshot()
-            highSpeedCamera2Manager?.updatePerformanceConfig(
-                highFps = newHighFps,
-                highDef = newHighDef,
-                maxFps = policy.targetFps
-            )
+            val policyInputsChanged = refreshRateMode.value != newRefreshMode ||
+                highFpsModeEnabled.value != newHighFps ||
+                highDefinitionQualityEnabled.value != newHighDef
+            if (policyInputsChanged) {
+                refreshRateMode.value = newRefreshMode
+                highFpsModeEnabled.value = newHighFps
+                highDefinitionQualityEnabled.value = newHighDef
+                modernArEngine.preferHighFps = newHighFps
+                modernArEngine.preferHighDef = newHighDef
+                pixelPerformanceMonitor.updateUserPreferences(newHighFps, newHighDef, targetFps)
+                val policy = pixelPerformanceMonitor.policy.value
+                _effectiveTargetFps.value = policy.targetFps
+                vulkanGraphicsPipeline.updateGpuPolicy(policy.tier, policy.targetFps)
+                _gpuRenderPolicy.value = vulkanGraphicsPipeline.currentRenderPolicy
+                _gpuTelemetry.value = vulkanGraphicsPipeline.getTelemetrySnapshot()
+                highSpeedCamera2Manager?.updatePerformanceConfig(
+                    highFps = newHighFps,
+                    highDef = newHighDef,
+                    maxFps = policy.targetFps
+                )
+            }
             _autoBatteryProfileEnabled.value = prefs.getBoolean("auto_battery_profile", true)
             _currentAppliedProfile.value = prefs.getString("current_applied_profile", "BALANCED") ?: "BALANCED"
 
@@ -2563,8 +2572,10 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
             z = data.cameraPoseZ.toDouble(),
             isArPrecision = data.trackingState == TrackingState.TRACKING
         )
-        if (data.trackingState != TrackingState.TRACKING) {
-            latestPointCloudSamples = emptyList()
+        if (data.trackingState != TrackingState.TRACKING || _cameraSubMode.value != 3) {
+            if (latestPointCloudSamples.isNotEmpty()) {
+                latestPointCloudSamples = emptyList()
+            }
         } else {
             val cloud = data.pointCloud
             if (cloud != null && cloud.size >= 4) {
@@ -4119,16 +4130,70 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
         triggerHapticFeedback(HapticType.CLICK)
     }
 
+    @Volatile
+    private var hasCompletedInitialResume = false
+    @Volatile
+    private var hasPausedSinceLastResume = false
+    @Volatile
+    private var lastOnResumeElapsedMs = 0L
+
+    private fun refreshBatteryStatusOffMainThread() {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val context = getApplication<Application>().applicationContext
+                val batteryFilter = android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)
+                val batteryStatusIntent = context.registerReceiver(null, batteryFilter)
+                val level = batteryStatusIntent?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+                val scale = batteryStatusIntent?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1) ?: -1
+                val pct = if (level >= 0 && scale > 0) (level * 100 / scale.toFloat()).toInt() else 100
+                _batteryLevel.value = pct
+
+                val powerManager = context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+                val powerSave = powerManager?.isPowerSaveMode ?: false
+                _isPowerSaveMode.value = powerSave
+
+                if (_autoBatteryProfileEnabled.value) {
+                    val targetProfile = evaluateBatteryProfile(pct, powerSave)
+                    if (targetProfile != _currentAppliedProfile.value) {
+                        withContext(Dispatchers.Main) {
+                            if (_autoBatteryProfileEnabled.value && targetProfile != _currentAppliedProfile.value) {
+                                applyMeasurementProfile(targetProfile, isAutoTriggered = true)
+                            }
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e("MeasureViewModel", "Failed to update battery status", e)
+            }
+        }
+    }
+
     fun onResume() {
+        val nowElapsed = android.os.SystemClock.elapsedRealtime()
+        if (hasCompletedInitialResume && !hasPausedSinceLastResume && (nowElapsed - lastOnResumeElapsedMs) < 250L) {
+            return
+        }
+        lastOnResumeElapsedMs = nowElapsed
+        val shouldSyncPrefsFromDisk = hasPausedSinceLastResume ||
+            (!hasCompletedInitialResume && (
+                prefs.contains("pending_replay_welcome") ||
+                    prefs.contains("pending_guided_calibration")
+                ))
+        hasCompletedInitialResume = true
+        hasPausedSinceLastResume = false
+
         syncWithSystemLocale()
-        syncAllPreferencesFromDisk(consumePendingWelcome = true)
+        if (shouldSyncPrefsFromDisk) {
+            syncAllPreferencesFromDisk(consumePendingWelcome = true)
+        }
         // ARCore SharedCamera resume is strictly triggered once Camera2 CaptureSession becomes active
         pixelPerformanceMonitor.startMonitoring()
         sensorCorrectionEngine.startListening()
-        updateBatteryStatusAndEvaluate(showToast = false)
+        refreshBatteryStatusOffMainThread()
     }
 
     fun onPause() {
+        hasPausedSinceLastResume = true
         turnOffTorch(getApplication())
         pauseArAndCamera()
         pixelPerformanceMonitor.stopMonitoring()

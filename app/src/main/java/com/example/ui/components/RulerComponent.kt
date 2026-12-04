@@ -18,8 +18,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.*
+import com.example.ui.theme.AppIcons
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -737,7 +740,7 @@ fun RulerComponent(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Straighten,
+                            imageVector = AppIcons.Straighten,
                             contentDescription = tr("ruler_caliper_desc"),
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(18.dp)
@@ -827,7 +830,7 @@ fun RulerComponent(
                                     .heightIn(min = 48.dp)
                                     .testTag("ruler_caliper_zero_button")
                             ) {
-                                Icon(Icons.Rounded.VerticalAlignTop, null, modifier = Modifier.size(16.dp))
+                                Icon(AppIcons.VerticalAlignTop, null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
                                 Text(tr("ruler_zero_origin"), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                             }
@@ -846,7 +849,7 @@ fun RulerComponent(
                                     .heightIn(min = 48.dp)
                                     .testTag("ruler_caliper_copy_button")
                             ) {
-                                Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(16.dp))
+                                Icon(AppIcons.ContentCopy, null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
                                 Text(tr("ruler_copy_reading"), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                             }
@@ -1007,7 +1010,7 @@ fun RulerEditBodyContent(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.FormatSize,
+                            imageVector = AppIcons.FormatSize,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(18.dp)
@@ -1099,7 +1102,7 @@ fun RulerEditBodyContent(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Tune,
+                            imageVector = AppIcons.Tune,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(18.dp)
@@ -1146,7 +1149,7 @@ fun RulerEditBodyContent(
                             .heightIn(min = 48.dp)
                             .testTag("ruler_cal_dec_btn")
                     ) {
-                        Icon(Icons.Rounded.Remove, contentDescription = tr("ruler_scale_dec_desc"), modifier = Modifier.size(18.dp))
+                        Icon(AppIcons.Remove, contentDescription = tr("ruler_scale_dec_desc"), modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(tr("ruler_scale_dec"), fontWeight = FontWeight.Bold)
                     }

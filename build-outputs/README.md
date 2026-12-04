@@ -21,5 +21,5 @@ adb install -r build-outputs/app-debug.apk
 ## Notes
 
 - This is a debug build for testing, not a Play Store release.
-- The APK supports `arm64-v8a`, `armeabi-v7a`, and `x86_64` devices running Android 8.0 (API 26) or later.
+- The APK supports `arm64-v8a` and `x86_64` devices running Android 10 (API 29) or later.
 - AR measurement requires a compatible device with Google Play Services for AR (ARCore) installed. Some features may be unavailable on unsupported devices.

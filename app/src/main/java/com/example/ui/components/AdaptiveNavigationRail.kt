@@ -11,8 +11,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.*
+import com.example.ui.theme.AppIcons
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,7 +68,7 @@ fun AdaptiveNavigationRail(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = Icons.Rounded.SquareFoot,
+                            imageVector = AppIcons.SquareFoot,
                             contentDescription = tr("brand_logo_desc"),
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.size(24.dp)
@@ -97,7 +99,7 @@ fun AdaptiveNavigationRail(
                 onClick = { onModeSelected(0) },
                 icon = {
                     Icon(
-                        imageVector = Icons.Rounded.CameraAlt,
+                        imageVector = AppIcons.CameraAlt,
                         contentDescription = cameraLabel
                     )
                 },
@@ -120,7 +122,7 @@ fun AdaptiveNavigationRail(
                 onClick = { onModeSelected(1) },
                 icon = {
                     Icon(
-                        imageVector = Icons.Rounded.Straighten,
+                        imageVector = AppIcons.Straighten,
                         contentDescription = rulerLabel
                     )
                 },
@@ -213,7 +215,7 @@ fun AdaptiveNavigationRail(
                 modifier = Modifier.size(48.dp).testTag("rail_torch_button")
             ) {
                 Icon(
-                    imageVector = if (isTorchOn) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff,
+                    imageVector = if (isTorchOn) AppIcons.FlashlightOn else AppIcons.FlashlightOff,
                     contentDescription = tr("rail_torch"),
                     tint = if (isTorchOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -244,7 +246,7 @@ fun AdaptiveNavigationRail(
                         )
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.History,
+                            imageVector = AppIcons.History,
                             contentDescription = tr("rail_history")
                         )
                     }

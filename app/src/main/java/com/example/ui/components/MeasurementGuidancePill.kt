@@ -14,9 +14,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
+import com.example.ui.theme.AppIcons
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -122,7 +121,7 @@ fun MeasurementGuidancePill(
         when {
             arCoreStatus == ArCoreEngineStatus.NEEDS_INSTALLATION -> {
                 Quad(
-                    Icons.Rounded.DownloadForOffline,
+                    AppIcons.DownloadForOffline,
                     TranslationManager.getString("arcore_need_install_short", currentLang),
                     "com.google.ar.core",
                     cs.tertiary
@@ -130,7 +129,7 @@ fun MeasurementGuidancePill(
             }
             arCoreStatus == ArCoreEngineStatus.UNSUPPORTED || arCoreStatus == ArCoreEngineStatus.ERROR -> {
                 Quad(
-                    Icons.Rounded.WarningAmber,
+                    AppIcons.WarningAmber,
                     arCoreStatusMessage.ifBlank { TranslationManager.getString("arcore_not_ready_short", currentLang) },
                     "",
                     cs.error
@@ -139,7 +138,7 @@ fun MeasurementGuidancePill(
             guidedCalibrationState.step == CalibrationStep.AIM_POINT_1 -> {
                 val refStr = viewModel.formatLength(guidedCalibrationState.referenceMeters, selectedUnit)
                 Quad(
-                    Icons.Rounded.CenterFocusStrong,
+                    AppIcons.CenterFocusStrong,
                     TranslationManager.getString("calib_guide_p1_title", currentLang),
                     TranslationManager.formatString("calib_guide_sub_fmt", currentLang, refStr),
                     cs.primary
@@ -149,7 +148,7 @@ fun MeasurementGuidancePill(
                 val displayStr = liveDistanceMeters?.let { viewModel.formatLength(it, selectedUnit) }
                     ?: viewModel.formatLength(guidedCalibrationState.referenceMeters, selectedUnit)
                 Quad(
-                    Icons.Rounded.Straighten,
+                    AppIcons.Straighten,
                     TranslationManager.getString("calib_guide_p2_title", currentLang),
                     TranslationManager.formatString("calib_guide_sub_fmt", currentLang, displayStr),
                     cs.primary
@@ -157,7 +156,7 @@ fun MeasurementGuidancePill(
             }
             isSnapped -> {
                 Quad(
-                    Icons.Rounded.AllInclusive,
+                    AppIcons.AllInclusive,
                     TranslationManager.getString("guide_snap_title", currentLang),
                     TranslationManager.getString("guide_snap_sub", currentLang),
                     cs.primary
@@ -165,7 +164,7 @@ fun MeasurementGuidancePill(
             }
             arCoreStatus == ArCoreEngineStatus.ACTIVE && surfaceQuality.warning == GeometryWarning.LOW_LIGHT -> {
                 Quad(
-                    Icons.Rounded.WbTwilight,
+                    AppIcons.WbTwilight,
                     TranslationManager.getString("warn_low_light_title", currentLang),
                     TranslationManager.getString("warn_low_light_sub", currentLang),
                     cs.error
@@ -173,7 +172,7 @@ fun MeasurementGuidancePill(
             }
             arCoreStatus == ArCoreEngineStatus.ACTIVE && surfaceQuality.warning == GeometryWarning.LOW_TEXTURE_WALL -> {
                 Quad(
-                    Icons.Rounded.GridOff,
+                    AppIcons.GridOff,
                     TranslationManager.getString("warn_low_texture_title", currentLang),
                     TranslationManager.getString("warn_low_texture_sub", currentLang),
                     cs.error
@@ -182,7 +181,7 @@ fun MeasurementGuidancePill(
             arCoreStatus == ArCoreEngineStatus.ACTIVE && surfaceQuality.warning == GeometryWarning.OBLIQUE_ANGLE -> {
                 val tiltDeg = Math.toDegrees(acos(surfaceQuality.incidenceCosine.coerceIn(0f, 1f).toDouble())).roundToInt()
                 Quad(
-                    Icons.Rounded.ChangeHistory,
+                    AppIcons.ChangeHistory,
                     TranslationManager.getString("warn_oblique_title", currentLang),
                     TranslationManager.formatString("warn_oblique_sub_fmt", currentLang, tiltDeg),
                     cs.tertiary
@@ -191,7 +190,7 @@ fun MeasurementGuidancePill(
             arCoreStatus == ArCoreEngineStatus.ACTIVE && surfaceQuality.warning == GeometryWarning.LONG_RANGE -> {
                 val distStr = viewModel.formatLength(surfaceQuality.distanceMeters.toDouble(), selectedUnit)
                 Quad(
-                    Icons.Rounded.SocialDistance,
+                    AppIcons.SocialDistance,
                     TranslationManager.getString("warn_long_range_title", currentLang),
                     TranslationManager.formatString("warn_long_range_sub_fmt", currentLang, distStr),
                     cs.tertiary
@@ -199,7 +198,7 @@ fun MeasurementGuidancePill(
             }
             arCoreStatus == ArCoreEngineStatus.ACTIVE && !isCameraFocusSettled -> {
                 Quad(
-                    Icons.Rounded.CenterFocusWeak,
+                    AppIcons.CenterFocusWeak,
                     TranslationManager.getString("guide_focus_title", currentLang),
                     TranslationManager.getString("guide_focus_sub", currentLang),
                     cs.secondary
@@ -207,7 +206,7 @@ fun MeasurementGuidancePill(
             }
             isImageEdgeSnapped && !isSnapped -> {
                 Quad(
-                    Icons.Rounded.FilterCenterFocus,
+                    AppIcons.FilterCenterFocus,
                     TranslationManager.getString("guide_edge_snap_title", currentLang),
                     TranslationManager.getString("guide_edge_snap_sub", currentLang),
                     cs.primary
@@ -218,19 +217,19 @@ fun MeasurementGuidancePill(
                     ?: TranslationManager.getString("ar_measuring", currentLang)
                 when (subMode) {
                     1 -> Quad(
-                        Icons.Rounded.SquareFoot,
+                        AppIcons.SquareFoot,
                         TranslationManager.formatString("guide_poly_vertex_fmt", currentLang, capturedPointsCount + 1),
                         TranslationManager.formatString("guide_edge_len_fmt", currentLang, distStr),
                         cs.tertiary
                     )
                     2 -> Quad(
-                        Icons.Rounded.Height,
+                        AppIcons.Height,
                         TranslationManager.getString("guide_height_up_title", currentLang),
                         TranslationManager.formatString("guide_height_up_sub_fmt", currentLang, distStr),
                         cs.secondary
                     )
                     3 -> Quad(
-                        Icons.Rounded.ViewInAr,
+                        AppIcons.ViewInAr,
                         TranslationManager.getString("guide_box_diag_title", currentLang),
                         TranslationManager.formatString("guide_box_diag_sub_fmt", currentLang, distStr),
                         cs.tertiary
@@ -238,14 +237,14 @@ fun MeasurementGuidancePill(
                     4 -> {
                         if (capturedPointsCount == 2) {
                             Quad(
-                                Icons.Rounded.Adjust,
+                                AppIcons.Adjust,
                                 TranslationManager.getString("guide_circle_3_title", currentLang),
                                 TranslationManager.formatString("guide_circle_fit_fmt", currentLang, distStr),
                                 cs.primary
                             )
                         } else {
                             Quad(
-                                Icons.Rounded.Adjust,
+                                AppIcons.Adjust,
                                 TranslationManager.getString("guide_circle_2_title", currentLang),
                                 TranslationManager.formatString("guide_circle_preview_fmt", currentLang, distStr),
                                 cs.primary
@@ -258,14 +257,14 @@ fun MeasurementGuidancePill(
                                 String.format(java.util.Locale.US, "%.1f°", it)
                             } ?: distStr
                             Quad(
-                                Icons.Rounded.Architecture,
+                                AppIcons.Architecture,
                                 TranslationManager.getString("guide_angle_2_title", currentLang),
                                 TranslationManager.formatString("guide_angle_live_fmt", currentLang, angleStr),
                                 cs.secondary
                             )
                         } else {
                             Quad(
-                                Icons.Rounded.Architecture,
+                                AppIcons.Architecture,
                                 TranslationManager.getString("guide_angle_vertex_title", currentLang),
                                 TranslationManager.formatString("guide_angle_edge1_fmt", currentLang, distStr),
                                 cs.secondary
@@ -273,7 +272,7 @@ fun MeasurementGuidancePill(
                         }
                     }
                     else -> Quad(
-                        Icons.Rounded.Straighten,
+                        AppIcons.Straighten,
                         TranslationManager.getString("guide_end_title", currentLang),
                         TranslationManager.formatString("guide_end_sub_fmt", currentLang, distStr),
                         cs.primary
@@ -284,7 +283,7 @@ fun MeasurementGuidancePill(
                 val distStr = liveDistanceMeters?.let { viewModel.formatLength(it, selectedUnit) }
                     ?: TranslationManager.getString("ar_measuring", currentLang)
                 Quad(
-                    Icons.Rounded.SquareFoot,
+                    AppIcons.SquareFoot,
                     TranslationManager.formatString("guide_area_done_fmt", currentLang, capturedPointsCount),
                     TranslationManager.formatString("guide_edge_done_fmt", currentLang, distStr),
                     cs.tertiary
@@ -292,7 +291,7 @@ fun MeasurementGuidancePill(
             }
             subMode == 3 && capturedPointsCount >= 2 && isMeasurementAvailable -> {
                 Quad(
-                    Icons.Rounded.ViewInAr,
+                    AppIcons.ViewInAr,
                     TranslationManager.getString("guide_vol_done_title", currentLang),
                     TranslationManager.formatString(
                         "guide_vol_done_fmt",
@@ -307,14 +306,14 @@ fun MeasurementGuidancePill(
                     ?: TranslationManager.getString("ar_measuring", currentLang)
                 if (capturedPointsCount >= 3) {
                     Quad(
-                        Icons.Rounded.Adjust,
+                        AppIcons.Adjust,
                         TranslationManager.getString("guide_circle_done_title", currentLang),
                         TranslationManager.formatString("guide_circle_done_fmt", currentLang, distStr),
                         cs.tertiary
                     )
                 } else {
                     Quad(
-                        Icons.Rounded.Adjust,
+                        AppIcons.Adjust,
                         TranslationManager.getString("guide_circle_3_add_title", currentLang),
                         TranslationManager.formatString("guide_circle_add_sub_fmt", currentLang, distStr),
                         cs.primary
@@ -323,7 +322,7 @@ fun MeasurementGuidancePill(
             }
             subMode == 5 && capturedPointsCount >= 3 && isMeasurementAvailable -> {
                 Quad(
-                    Icons.Rounded.Architecture,
+                    AppIcons.Architecture,
                     TranslationManager.getString("guide_angle_done_title", currentLang),
                     TranslationManager.formatString("guide_angle_done_fmt", currentLang, Math.round(viewModel.calculateAngle()).toString()),
                     cs.tertiary
@@ -344,7 +343,7 @@ fun MeasurementGuidancePill(
                     }
                 }
                 Quad(
-                    Icons.Rounded.Adjust,
+                    AppIcons.Adjust,
                     role,
                     TranslationManager.getString("guide_aim_tap_plus", currentLang),
                     cs.primary
@@ -352,7 +351,7 @@ fun MeasurementGuidancePill(
             }
             else -> {
                 Quad(
-                    Icons.Rounded.Radar,
+                    AppIcons.Radar,
                     TranslationManager.getString("guide_scanning_title", currentLang),
                     TranslationManager.getString("guide_scanning_sub", currentLang),
                     cs.secondary

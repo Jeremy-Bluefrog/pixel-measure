@@ -25,7 +25,7 @@
 
 # Project Models & Logic
 -keep class com.example.ui.viewmodel.Point3D { *; }
--keep class com.example.ui.viewmodel.MeasureRecord { *; }
+-keep class com.example.data.model.MeasureRecord { *; }
 -keep class com.example.data.model.** { *; }
 -keep class com.example.logic.ar.** { *; }
 -keep class com.example.logic.ai.** { *; }

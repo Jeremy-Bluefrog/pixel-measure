@@ -6,11 +6,15 @@ import android.content.ContextWrapper
 import android.content.Intent
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.*
+import com.example.ui.theme.AppIcons
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -193,13 +197,13 @@ fun MainScreen(viewModel: MeasureViewModel) {
             FloatingPillNavItem(
                 id = 0,
                 label = cameraLabel,
-                icon = Icons.Rounded.CameraAlt,
+                icon = AppIcons.CameraAlt,
                 testTag = "segmented_button_camera"
             ),
             FloatingPillNavItem(
                 id = 1,
                 label = rulerLabel,
-                icon = Icons.Rounded.Straighten,
+                icon = AppIcons.Straighten,
                 testTag = "segmented_button_ruler"
             )
         )
@@ -329,13 +333,21 @@ fun MainScreen(viewModel: MeasureViewModel) {
                                         )
                                     }
                                     else -> {
-                                        ModernArCameraView(
-                                            viewModel = viewModel,
-                                            onShowHistoryClick = { showHistorySheet = !showHistorySheet },
-                                            onShowSettingsClick = openSettingsActivity,
-                                            bottomPadding = if (isCompact) innerPadding.calculateBottomPadding() else 0.dp,
-                                            isObscuredByFullscreenOverlay = isObscuredByFullscreenOverlay
-                                        )
+                                        if (!showWelcomeScreen) {
+                                            ModernArCameraView(
+                                                viewModel = viewModel,
+                                                onShowHistoryClick = { showHistorySheet = !showHistorySheet },
+                                                onShowSettingsClick = openSettingsActivity,
+                                                bottomPadding = if (isCompact) innerPadding.calculateBottomPadding() else 0.dp,
+                                                isObscuredByFullscreenOverlay = isObscuredByFullscreenOverlay
+                                            )
+                                        } else {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .background(MaterialTheme.colorScheme.background)
+                                            )
+                                        }
                                     }
                                 }
                             }

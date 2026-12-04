@@ -7,9 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
+import com.example.ui.theme.AppIcons
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,7 +69,7 @@ fun ModernArDialogs(
             onDismissRequest = onDismissLensCleaning,
             icon = {
                 Icon(
-                    imageVector = Icons.Rounded.CleaningServices,
+                    imageVector = AppIcons.CleaningServices,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.tertiary,
                     modifier = Modifier.size(32.dp)
@@ -127,7 +126,7 @@ fun ModernArDialogs(
             onDismissRequest = onDismissLowLight,
             icon = {
                 Icon(
-                    imageVector = Icons.Rounded.WbSunny,
+                    imageVector = AppIcons.WbSunny,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(32.dp)
@@ -185,7 +184,7 @@ fun ModernArDialogs(
             onDismissRequest = onDismissMotion,
             icon = {
                 Icon(
-                    imageVector = Icons.Rounded.Speed,
+                    imageVector = AppIcons.Speed,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.secondary,
                     modifier = Modifier.size(32.dp)
@@ -242,7 +241,7 @@ fun ModernArDialogs(
             onDismissRequest = onDismissFeature,
             icon = {
                 Icon(
-                    imageVector = Icons.Rounded.Grain,
+                    imageVector = AppIcons.Grain,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.tertiary,
                     modifier = Modifier.size(32.dp)
@@ -326,7 +325,7 @@ private fun ModernArSensorStatusDialog(
         title = {
             EnableWindowBlur(blurRadiusDp = 50)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Sensors, null, tint = colorPrimary)
+                Icon(AppIcons.Sensors, null, tint = colorPrimary)
                 Spacer(Modifier.width(8.dp))
                 Text(tr("dlg_sensor_title"), fontWeight = FontWeight.Bold)
             }
@@ -362,7 +361,7 @@ private fun ModernArSensorStatusDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(
-                                Icons.Rounded.ViewInAr,
+                                AppIcons.ViewInAr,
                                 contentDescription = null,
                                 tint = when (arCoreStatus) {
                                     com.example.logic.ar.ArCoreEngineStatus.ACTIVE -> MaterialTheme.colorScheme.primary
@@ -392,7 +391,7 @@ private fun ModernArSensorStatusDialog(
                                         containerColor = MaterialTheme.colorScheme.tertiary
                                     )
                                 ) {
-                                    Icon(Icons.Rounded.Download, null, modifier = Modifier.size(16.dp))
+                                    Icon(AppIcons.Download, null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
                                     Text(tr("dlg_sensor_install_arcore"), fontWeight = FontWeight.Bold)
                                 }
@@ -475,7 +474,7 @@ private fun ModernArSensorStatusDialog(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     shape = RoundedCornerShape(14.dp)
                 ) {
-                    Icon(Icons.Rounded.RestartAlt, null, modifier = Modifier.size(18.dp))
+                    Icon(AppIcons.RestartAlt, null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(tr("dlg_sensor_reset_bias"))
                 }
@@ -526,10 +525,10 @@ fun ActiveTrackingStabilityWarningBanner(
             ) {
                 Icon(
                     imageVector = when {
-                        stability.isFeatureDeficient -> Icons.Rounded.Grain
-                        stability.isMotionExcessive -> Icons.Rounded.Speed
-                        stability.isLightingDeficient -> Icons.Rounded.WbSunny
-                        else -> Icons.Rounded.WarningAmber
+                        stability.isFeatureDeficient -> AppIcons.Grain
+                        stability.isMotionExcessive -> AppIcons.Speed
+                        stability.isLightingDeficient -> AppIcons.WbSunny
+                        else -> AppIcons.WarningAmber
                     },
                     contentDescription = null,
                     tint = accentColor,
@@ -613,7 +612,7 @@ fun ArStabilityDiagnosticsDialog(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(Icons.Rounded.Assessment, contentDescription = null, tint = scoreColor)
+                Icon(AppIcons.Assessment, contentDescription = null, tint = scoreColor)
                 Text(tr("diag_title"), fontWeight = FontWeight.Bold)
             }
         },
@@ -710,7 +709,7 @@ fun ArStabilityDiagnosticsDialog(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
-                                Icons.Rounded.CleaningServices,
+                                AppIcons.CleaningServices,
                                 null,
                                 tint = if (isLensSmudged) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(16.dp)

@@ -104,13 +104,13 @@ class SensorFusionCorrectionEngine(context: Context) : SensorEventListener {
     private val barometerSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_PRESSURE)
     private val proximitySensor = sensorManager?.getDefaultSensor(Sensor.TYPE_PROXIMITY)
 
-    // Dual-Camera Stereo Baseline Detection
+    // Dual-Camera Stereo Baseline Detection (deferred off Main thread until startListening)
+    @Volatile
     private var detectedStereoBaselineMm: Float = 21.5f
+    @Volatile
     private var isStereoAvailable: Boolean = false
-
-    init {
-        detectMultiCameraStereoSetup()
-    }
+    @Volatile
+    private var hasDetectedStereoSetup: Boolean = false
 
     private val _telemetry = MutableStateFlow(
         SensorCorrectionTelemetry(
@@ -266,6 +266,21 @@ class SensorFusionCorrectionEngine(context: Context) : SensorEventListener {
             sensorHandler = Handler(sensorThread!!.looper)
         }
         val handler = sensorHandler
+
+        if (!hasDetectedStereoSetup) {
+            handler?.post {
+                if (!hasDetectedStereoSetup) {
+                    hasDetectedStereoSetup = true
+                    detectMultiCameraStereoSetup()
+                    if (isStereoAvailable) {
+                        _telemetry.value = _telemetry.value.copy(
+                            isStereoCameraAvailable = isStereoAvailable,
+                            stereoBaselineMm = detectedStereoBaselineMm
+                        )
+                    }
+                }
+            }
+        }
 
         gravitySensor?.let { sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME, handler) }
         gyroSensor?.let { sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME, handler) }
