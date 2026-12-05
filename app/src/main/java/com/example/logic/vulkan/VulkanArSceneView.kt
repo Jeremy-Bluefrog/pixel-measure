@@ -215,11 +215,31 @@ class VulkanArSceneView(
             }
         }
 
-        if (!isRobolectricEnvironment()) {
+        if (!isRobolectricEnvironment() && modernArEngine?.isSessionResumed == true) {
             try {
                 Choreographer.getInstance().removeFrameCallback(this)
                 Choreographer.getInstance().postFrameCallback(this)
             } catch (_: Throwable) {}
+        }
+    }
+
+    /**
+     * Wakes the Choreographer frame driver once ARCore transitions to resumed state,
+     * eliminating idle 120Hz Main-Looper callbacks while ARCore is inactive or paused.
+     */
+    fun notifyArSessionResumed() {
+        if (isDestroyed || !isRendering || !_renderState.get().canRender || isRobolectricEnvironment()) {
+            return
+        }
+        if (modernArEngine?.isSessionResumed == true) {
+            post {
+                if (!isDestroyed && isRendering && _renderState.get().canRender && modernArEngine.isSessionResumed) {
+                    try {
+                        Choreographer.getInstance().removeFrameCallback(this)
+                        Choreographer.getInstance().postFrameCallback(this)
+                    } catch (_: Throwable) {}
+                }
+            }
         }
     }
 
@@ -322,11 +342,14 @@ class VulkanArSceneView(
     override fun doFrame(frameTimeNanos: Long) {
         if (isDestroyed || !isRendering || !_renderState.get().canRender) return
 
-        val shouldDispatch = modernArEngine?.isSessionResumed == true
+        if (modernArEngine?.isSessionResumed != true) {
+            // Pause Choreographer polling until notifyArSessionResumed() signals active ARCore frames
+            return
+        }
+
         // Throttle 90Hz/120Hz Pixel Smooth Display Choreographer callbacks to target AR cadence (30/60Hz)
         // and coalesce pending runnables so slow frames never cause queue buildup or fence timeouts.
-        if (shouldDispatch &&
-            (lastDispatchedDoFrameNs == 0L || (frameTimeNanos - lastDispatchedDoFrameNs) >= minFrameIntervalNs) &&
+        if ((lastDispatchedDoFrameNs == 0L || (frameTimeNanos - lastDispatchedDoFrameNs) >= minFrameIntervalNs) &&
             isFrameScheduled.compareAndSet(false, true)
         ) {
             lastDispatchedDoFrameNs = frameTimeNanos

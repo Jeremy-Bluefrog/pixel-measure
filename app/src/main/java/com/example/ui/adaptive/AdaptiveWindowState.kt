@@ -7,6 +7,7 @@ import android.graphics.Rect
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -270,15 +271,17 @@ fun rememberLocalHingeTracker(
         }
     }
 
-    // Recompute immediately if hinge bounds change without container re-layout
+    // Recompute outside composition if hinge bounds change without container re-layout
     val currentBounds = adaptiveState.hingeBoundsInWindow
-    remember(currentBounds) {
+    LaunchedEffect(currentBounds) {
         lastCoords?.let { coords ->
             if (coords.isAttached) {
-                metrics = computeMetrics(coords, currentBounds)
+                val updated = computeMetrics(coords, currentBounds)
+                if (updated != metrics) {
+                    metrics = updated
+                }
             }
         }
-        true
     }
 
     val trackerModifier = Modifier.onGloballyPositioned { coords ->

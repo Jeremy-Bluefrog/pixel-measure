@@ -128,6 +128,9 @@ class ModernArEngine(private val context: Context) {
     var isSessionResumed: Boolean = false
         private set
 
+    private val _isSessionResumedFlow = MutableStateFlow(false)
+    val isSessionResumedFlow: StateFlow<Boolean> = _isSessionResumedFlow.asStateFlow()
+
     @Volatile
     var hasNativeSessionResumed: Boolean = false
         private set
@@ -1034,6 +1037,7 @@ class ModernArEngine(private val context: Context) {
     fun pause() {
         synchronized(arSessionLock) {
             isSessionResumed = false
+            _isSessionResumedFlow.value = false
             isTorchActive = false
             resetTransientMotionState()
             if (!hasNativeSessionResumed) return
@@ -1061,6 +1065,7 @@ class ModernArEngine(private val context: Context) {
 
     fun markSessionPaused() {
         isSessionResumed = false
+        _isSessionResumedFlow.value = false
         hasNativeSessionResumed = false
         resetTransientMotionState()
     }
@@ -1112,16 +1117,19 @@ class ModernArEngine(private val context: Context) {
                 }
                 // Publish resumed state ONLY after resume + capture callback setup completes
                 isSessionResumed = true
+                _isSessionResumedFlow.value = true
                 _arCoreStatus.value = ArCoreEngineStatus.ACTIVE
                 _arCoreStatusMessage.value = TranslationManager.getString("arcore_active", currentLangCode)
                 Log.i("ModernArEngine", "ARCore session resumed successfully (ahb=$isExposeHardwareBufferActive).")
             } catch (e: CameraNotAvailableException) {
                 isSessionResumed = false
+                _isSessionResumedFlow.value = false
                 hasNativeSessionResumed = false
                 _arCoreStatusMessage.value = TranslationManager.getString("arcore_cam_reconnecting", currentLangCode)
                 Log.w("ModernArEngine", "Camera not available for ARCore: ${e.message}")
             } catch (e: Exception) {
                 isSessionResumed = false
+                _isSessionResumedFlow.value = false
                 hasNativeSessionResumed = false
                 _arCoreStatusMessage.value = TranslationManager.formatString(
                     "arcore_resume_error_fmt",
@@ -1166,6 +1174,7 @@ class ModernArEngine(private val context: Context) {
     fun destroy() {
         synchronized(arSessionLock) {
             isSessionResumed = false
+            _isSessionResumedFlow.value = false
             if (hasNativeSessionResumed) {
                 hasNativeSessionResumed = false
                 try {

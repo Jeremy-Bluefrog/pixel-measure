@@ -358,6 +358,7 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
     private var latestPointCloudSamples: List<Point3D> = emptyList()
 
     private var hasCheckedArCore = false
+    private val hasPromptedAutoArCoreInstall = java.util.concurrent.atomic.AtomicBoolean(false)
     private val arInitMutex = kotlinx.coroutines.sync.Mutex()
 
     private fun isCameraPermissionGranted(): Boolean {
@@ -409,7 +410,7 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
                 ModernArEngine.PreconditionCheckResult.READY -> true
                 ModernArEngine.PreconditionCheckResult.NOT_READY -> false
                 ModernArEngine.PreconditionCheckResult.NEEDS_MAIN_THREAD_INSTALL -> {
-                    if (activity != null) {
+                    if (activity != null && hasPromptedAutoArCoreInstall.compareAndSet(false, true)) {
                         withContext(Dispatchers.Main) {
                             modernArEngine.ensureInstallReadyOnMainThread(activity, explicitUserAction = false)
                         }
@@ -1284,9 +1285,9 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
         emitSettingToast(tr(if (enabled) "vm_toast_hq_on" else "vm_toast_hq_off"))
     }
 
-    // Vulkan 1.4 AR Hardware Accelerated Graphics Engine
-    val vulkanGraphicsPipeline = VulkanArGraphicsPipeline(app)
-    val gpuProfile: PixelGpuProfile = vulkanGraphicsPipeline.gpuProfile
+    // Vulkan 1.4 AR Hardware Accelerated Graphics Engine (probe capabilities off Main thread)
+    val vulkanGraphicsPipeline = VulkanArGraphicsPipeline(app, deferHardwareProbe = true)
+    val gpuProfile: PixelGpuProfile get() = vulkanGraphicsPipeline.gpuProfile
     private val _gpuRenderPolicy = MutableStateFlow(vulkanGraphicsPipeline.currentRenderPolicy)
     val gpuRenderPolicy: StateFlow<PixelGpuRenderPolicy> = _gpuRenderPolicy.asStateFlow()
     private val _gpuTelemetry = MutableStateFlow(vulkanGraphicsPipeline.getTelemetrySnapshot())
@@ -1754,6 +1755,13 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
         val savedAiModeName = prefs.getString("ai_engine_mode", null)
         val initialAiMode = savedAiModeName?.let {
             runCatching { AiEngineMode.valueOf(it) }.getOrNull()
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            vulkanGraphicsPipeline.probeHardwareCapabilities()
+            val policy = pixelPerformanceMonitor.policy.value
+            vulkanGraphicsPipeline.updateGpuPolicy(policy.tier, policy.targetFps)
+            _gpuRenderPolicy.value = vulkanGraphicsPipeline.currentRenderPolicy
+            _gpuTelemetry.value = vulkanGraphicsPipeline.getTelemetrySnapshot()
         }
         viewModelScope.launch {
             aiModelRepository.ensureLoaded()

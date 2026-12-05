@@ -99,17 +99,28 @@ fun MainScreen(viewModel: MeasureViewModel) {
     }
 
     // Hide system status bar cleanly when using full-screen Screen Ruler mode (currentMode == 1)
+    var wasStatusBarHidden by remember { mutableStateOf(false) }
     DisposableEffect(currentMode, showHistorySheet, showWelcomeScreen, hostView) {
-        val window = context.findHostActivity()?.window
-        val controller = if (window != null) WindowCompat.getInsetsController(window, hostView) else null
-        controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        if (currentMode == 1 && !showHistorySheet && !showWelcomeScreen) {
-            controller?.hide(WindowInsetsCompat.Type.statusBars())
-        } else {
-            controller?.show(WindowInsetsCompat.Type.statusBars())
+        val shouldHideStatusBar = currentMode == 1 && !showHistorySheet && !showWelcomeScreen
+        if (shouldHideStatusBar != wasStatusBarHidden) {
+            val window = context.findHostActivity()?.window
+            val controller = if (window != null) WindowCompat.getInsetsController(window, hostView) else null
+            controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (shouldHideStatusBar) {
+                controller?.hide(WindowInsetsCompat.Type.statusBars())
+                wasStatusBarHidden = true
+            } else {
+                controller?.show(WindowInsetsCompat.Type.statusBars())
+                wasStatusBarHidden = false
+            }
         }
         onDispose {
-            controller?.show(WindowInsetsCompat.Type.statusBars())
+            if (wasStatusBarHidden) {
+                val window = context.findHostActivity()?.window
+                val controller = if (window != null) WindowCompat.getInsetsController(window, hostView) else null
+                controller?.show(WindowInsetsCompat.Type.statusBars())
+                wasStatusBarHidden = false
+            }
         }
     }
 

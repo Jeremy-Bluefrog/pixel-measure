@@ -285,4 +285,25 @@ class Vulkan14CapabilitiesTest {
         assertEquals(0f, vOut[0], 1e-4f)
         assertEquals(1f, vOut[1], 1e-4f)
     }
+
+    @Test
+    fun `VulkanArGraphicsPipeline supports deferred hardware capability probe for fast cold start`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val shadowPm = Shadows.shadowOf(app.packageManager)
+
+        val vkVersionFeature = FeatureInfo().apply {
+            name = PackageManager.FEATURE_VULKAN_HARDWARE_VERSION
+            version = VulkanDeviceManager.VULKAN_1_4_VERSION
+        }
+        shadowPm.setSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, true)
+        shadowPm.addSystemAvailableFeature(vkVersionFeature)
+
+        val deferredPipeline = VulkanArGraphicsPipeline(app, deferHardwareProbe = true)
+        assertFalse(deferredPipeline.deviceInfo.isVulkan14Hardware)
+
+        deferredPipeline.probeHardwareCapabilities()
+        assertTrue(deferredPipeline.deviceInfo.isVulkan14Hardware)
+        assertTrue(deferredPipeline.deviceInfo.apiVersion.contains("Vulkan 1.4"))
+        deferredPipeline.release()
+    }
 }

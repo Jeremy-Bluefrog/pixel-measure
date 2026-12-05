@@ -89,21 +89,38 @@ data class VulkanGpuTelemetrySnapshot(
  * 4. Thermal & refresh-rate adaptive LOD (circle tessellation, grid striding, AGSL tap & pyramid scale).
  */
 class VulkanArGraphicsPipeline(
-    private val context: Context
+    private val context: Context,
+    deferHardwareProbe: Boolean = false
 ) {
-    private val cachedCapabilities: VulkanDeviceManager.VulkanCapabilities =
-        VulkanDeviceManager.checkCapabilities(context)
-    val gpuProfile: PixelGpuProfile = PixelGpuOptimizer.detectGpuProfile(
+    @Volatile
+    private var cachedCapabilities: VulkanDeviceManager.VulkanCapabilities = VulkanDeviceManager.VulkanCapabilities(
+        isVulkan14Supported = false,
+        isGooglePixelDevice = Build.MANUFACTURER.equals("Google", ignoreCase = true) ||
+            Build.BRAND.equals("google", ignoreCase = true) ||
+            Build.MODEL.contains("Pixel", ignoreCase = true),
+        vulkanVersionHex = 0,
+        vulkanLevel = 1,
+        vulkanComputeSupported = true,
+        versionString = "Probing",
+        summary = "Vulkan 1.4 Pipeline"
+    )
+    @Volatile
+    var gpuProfile: PixelGpuProfile = PixelGpuOptimizer.detectGpuProfile(
         context = context,
         vulkanCapabilities = cachedCapabilities
     )
-    val deviceInfo: VulkanDeviceInfo = buildVulkanDeviceInfo(cachedCapabilities)
-    val tbdrRenderPassConfig: VulkanTbdrRenderPassConfig = VulkanTbdrRenderPassConfig(
+        private set
+    @Volatile
+    var deviceInfo: VulkanDeviceInfo = buildVulkanDeviceInfo(cachedCapabilities)
+        private set
+    @Volatile
+    var tbdrRenderPassConfig: VulkanTbdrRenderPassConfig = VulkanTbdrRenderPassConfig(
         colorLoadOpDontCare = true,
         depthStoreOpDontCare = true,
         useTransientLazyAttachments = gpuProfile.supportsSubpassLoadStoreOpt,
         preTransformActive = true
     )
+        private set
 
     @Volatile
     var currentRenderPolicy: PixelGpuRenderPolicy = PixelGpuOptimizer.evaluateRenderPolicy(
@@ -119,6 +136,8 @@ class VulkanArGraphicsPipeline(
     }
 
     private var isInitialized = false
+    @Volatile
+    private var hasProbedHardware = false
     private var frameCount: Long = 0
     private var droppedFrameCount: Long = 0
     var renderLatencyMs: Float = 0.8f
@@ -131,7 +150,7 @@ class VulkanArGraphicsPipeline(
         private set
 
     // Double-buffering synchronization manager
-    val syncManager = VulkanFrameSyncManager(maxFramesInFlight = gpuProfile.recommendedMaxFramesInFlight)
+    val syncManager = VulkanFrameSyncManager(maxFramesInFlight = 2)
 
     // Pre-allocated scratch buffers for zero-GC matrix pre-rotation per frame
     private val preRotatedProjMatrix = FloatArray(16)
@@ -145,6 +164,40 @@ class VulkanArGraphicsPipeline(
     private val maxBatchVertices = 4096
 
     private val pipelineLock = Any()
+
+    init {
+        if (!deferHardwareProbe) {
+            probeHardwareCapabilities()
+        }
+    }
+
+    fun probeHardwareCapabilities() {
+        if (hasProbedHardware) return
+        val caps = VulkanDeviceManager.checkCapabilities(context)
+        val profile = PixelGpuOptimizer.detectGpuProfile(
+            context = context,
+            vulkanCapabilities = caps
+        )
+        synchronized(pipelineLock) {
+            if (hasProbedHardware) return
+            cachedCapabilities = caps
+            gpuProfile = profile
+            deviceInfo = buildVulkanDeviceInfo(caps)
+            tbdrRenderPassConfig = VulkanTbdrRenderPassConfig(
+                colorLoadOpDontCare = true,
+                depthStoreOpDontCare = true,
+                useTransientLazyAttachments = profile.supportsSubpassLoadStoreOpt,
+                preTransformActive = true
+            )
+            val prevPolicy = currentRenderPolicy
+            currentRenderPolicy = PixelGpuOptimizer.evaluateRenderPolicy(
+                profile = profile,
+                thermalTier = prevPolicy.thermalTier,
+                targetFps = prevPolicy.targetFps
+            )
+            hasProbedHardware = true
+        }
+    }
 
     fun updateGpuPolicy(thermalTier: ThermalTier, targetFps: Int) {
         currentRenderPolicy = PixelGpuOptimizer.evaluateRenderPolicy(

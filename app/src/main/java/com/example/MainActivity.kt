@@ -38,33 +38,19 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Initialize the measuring tool viewmodel before configuring window edge-to-edge & refresh rate once
-        viewModel = ViewModelProvider(this)[MeasureViewModel::class.java]
-
         val sysNight = (resources.configuration.uiMode and
             android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
+        applyEdgeToEdgeIfChanged(sysNight)
+
+        viewModel = ViewModelProvider(this)[MeasureViewModel::class.java]
+
         val initialDark = when (viewModel.themeMode.value) {
             "LIGHT" -> false
             "DARK" -> true
             else -> sysNight
         }
         applyEdgeToEdgeIfChanged(initialDark)
-
-        val isWide = runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                this.display?.isWideColorGamut == true
-            } else {
-                @Suppress("DEPRECATION")
-                windowManager.defaultDisplay?.isWideColorGamut == true
-            }
-        }.getOrDefault(false)
-        if (isWide) {
-            runCatching {
-                window.colorMode = android.content.pm.ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
-            }
-        }
-        enforceHighDisplayRefreshRate(viewModel.effectiveTargetFps.value.toFloat())
 
         setContent {
             val dynamicColor by viewModel.dynamicColorEnabled.collectAsStateWithLifecycle()
@@ -83,9 +69,13 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // Schedule lightweight ARCore availability warmup after Frame #0 is posted
+        // Apply post-Frame-#0 window hints, reportFullyDrawn, and ARCore availability warmup
+        // after initial composition commits to prevent SurfaceSyncGroup(wmsSync-VRI) stalls on Pixel.
         window.decorView.post {
             if (!isFinishing && !isDestroyed) {
+                runCatching { reportFullyDrawn() }
+                applyWideColorGamutIfSupported()
+                enforceHighDisplayRefreshRate(viewModel.effectiveTargetFps.value.toFloat())
                 viewModel.warmUpArCoreAvailability()
             }
         }
@@ -93,45 +83,33 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var viewModel: MeasureViewModel
 
+    private fun applyWideColorGamutIfSupported() {
+        val isWide = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                this.display?.isWideColorGamut == true
+            } else {
+                @Suppress("DEPRECATION")
+                windowManager.defaultDisplay?.isWideColorGamut == true
+            }
+        }.getOrDefault(false)
+        if (isWide && window.colorMode != android.content.pm.ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT) {
+            runCatching {
+                window.colorMode = android.content.pm.ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
+            }
+        }
+    }
+
     /**
-     * Aligns Pixel LTPO Smooth Display refresh rate with the active AR pipeline (60Hz target)
-     * instead of forcing 120Hz Choreographer wakeups or dropping to 30Hz Camera HAL lock.
+     * Aligns Pixel LTPO Smooth Display refresh rate seamlessly via preferredRefreshRate
+     * instead of forcing preferredDisplayModeId transitions that stall SurfaceSyncGroup.
      */
     fun enforceHighDisplayRefreshRate(targetHz: Float = 120.0f) {
         try {
             val desired = targetHz.coerceIn(30.0f, 120.0f)
-            val currentDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                this.display
-            } else {
-                @Suppress("DEPRECATION")
-                windowManager.defaultDisplay
-            }
-            val activeMode = currentDisplay?.mode
-            val modes = currentDisplay?.supportedModes ?: emptyArray()
-            val sameResModes = if (activeMode != null) {
-                modes.filter {
-                    it.physicalWidth == activeMode.physicalWidth &&
-                        it.physicalHeight == activeMode.physicalHeight
-                }.ifEmpty { modes.toList() }
-            } else {
-                modes.toList()
-            }
-            val targetMode = sameResModes
-                .filter { it.refreshRate >= desired - 0.5f }
-                .minByOrNull { kotlin.math.abs(it.refreshRate - desired) }
-                ?: sameResModes.maxByOrNull { it.refreshRate }
-
-            targetMode?.let { mode ->
-                val resolvedHz = mode.refreshRate.coerceIn(desired, 120.0f)
-                val lp = window.attributes
-                if (lp.preferredDisplayModeId != mode.modeId ||
-                    kotlin.math.abs(lp.preferredRefreshRate - resolvedHz) > 0.5f
-                ) {
-                    lp.preferredDisplayModeId = mode.modeId
-                    lp.preferredRefreshRate = resolvedHz
-                    window.attributes = lp
-                    android.util.Log.i("MainActivity", "Aligned display refresh rate: ${mode.refreshRate}Hz (modeId=${mode.modeId})")
-                }
+            val lp = window.attributes
+            if (kotlin.math.abs(lp.preferredRefreshRate - desired) > 0.5f) {
+                lp.preferredRefreshRate = desired
+                window.attributes = lp
             }
         } catch (e: Throwable) {
             android.util.Log.w("MainActivity", "Unable to align display refresh rate: ${e.message}")
@@ -144,16 +122,10 @@ class MainActivity : ComponentActivity() {
             viewModel.onResume()
             window.decorView.post {
                 if (!isFinishing && !isDestroyed) {
-                    val targetFps = viewModel.effectiveTargetFps.value.toFloat()
-                    enforceHighDisplayRefreshRate(targetFps)
+                    enforceHighDisplayRefreshRate(viewModel.effectiveTargetFps.value.toFloat())
                     viewModel.pixelPerformanceMonitor.applySustainedPerformanceMode(window, true)
-                    if (!viewModel.showWelcomeScreen.value && viewModel.arSession == null) {
-                        viewModel.checkAndInitArCore(this, forceRetry = true)
-                    }
                 }
             }
-        } else {
-            enforceHighDisplayRefreshRate()
         }
     }
 

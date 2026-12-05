@@ -329,6 +329,8 @@ class ReliabilityAndErrorReductionTest {
         assertEquals(VulkanRenderState.ACTIVE_RENDER_LOOP, sceneView.renderState)
 
         sceneView.setTargetFrameRate(120f)
+        sceneView.notifyArSessionResumed()
+        assertEquals(VulkanRenderState.ACTIVE_RENDER_LOOP, sceneView.renderState)
         sceneView.onPause()
         assertEquals(VulkanRenderState.SAFE_SUSPENDED, sceneView.renderState)
 
@@ -340,6 +342,7 @@ class ReliabilityAndErrorReductionTest {
         assertEquals(VulkanRenderState.UNINITIALIZED, sceneView.renderState)
 
         sceneView.onResume()
+        sceneView.notifyArSessionResumed()
         assertEquals(VulkanRenderState.UNINITIALIZED, sceneView.renderState)
     }
 

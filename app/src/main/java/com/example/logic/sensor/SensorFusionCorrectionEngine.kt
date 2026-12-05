@@ -93,16 +93,23 @@ class SensorFusionCorrectionEngine(context: Context) : SensorEventListener {
     private val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
     private val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
 
-    // Hardware Sensors
-    private val gravitySensor = sensorManager?.getDefaultSensor(Sensor.TYPE_GRAVITY)
-        ?: sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-    private val gyroSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
-    private val rotationVectorSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
-        ?: sensorManager?.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
-    private val linearAccelSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
-    private val magneticSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
-    private val barometerSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_PRESSURE)
-    private val proximitySensor = sensorManager?.getDefaultSensor(Sensor.TYPE_PROXIMITY)
+    // Hardware Sensors (resolved off Main thread in startListening to avoid cold-start Binder IPCs)
+    @Volatile
+    private var gravitySensor: Sensor? = null
+    @Volatile
+    private var gyroSensor: Sensor? = null
+    @Volatile
+    private var rotationVectorSensor: Sensor? = null
+    @Volatile
+    private var linearAccelSensor: Sensor? = null
+    @Volatile
+    private var magneticSensor: Sensor? = null
+    @Volatile
+    private var barometerSensor: Sensor? = null
+    @Volatile
+    private var proximitySensor: Sensor? = null
+    @Volatile
+    private var sensorsInitialized: Boolean = false
 
     // Dual-Camera Stereo Baseline Detection (deferred off Main thread until startListening)
     @Volatile
@@ -114,16 +121,7 @@ class SensorFusionCorrectionEngine(context: Context) : SensorEventListener {
 
     private val _telemetry = MutableStateFlow(
         SensorCorrectionTelemetry(
-            isGravityAvailable = gravitySensor != null,
-            isGyroAvailable = gyroSensor != null,
-            isRotationVectorAvailable = rotationVectorSensor != null,
-            isLinearAccelAvailable = linearAccelSensor != null,
-            isBarometerAvailable = barometerSensor != null,
-            isMagnetometerAvailable = magneticSensor != null,
-            isProximityAvailable = proximitySensor != null,
-            isStereoCameraAvailable = isStereoAvailable,
-            stereoBaselineMm = detectedStereoBaselineMm,
-            proximityMaxRangeCm = proximitySensor?.maximumRange ?: 5.0f
+            stereoBaselineMm = detectedStereoBaselineMm
         )
     )
     val telemetry: StateFlow<SensorCorrectionTelemetry> = _telemetry.asStateFlow()
@@ -257,6 +255,38 @@ class SensorFusionCorrectionEngine(context: Context) : SensorEventListener {
     private var sensorThread: HandlerThread? = null
     private var sensorHandler: Handler? = null
 
+    private fun ensureSensorsInitializedLocked() {
+        if (sensorsInitialized) return
+        sensorsInitialized = true
+        gravitySensor = sensorManager?.getDefaultSensor(Sensor.TYPE_GRAVITY)
+            ?: sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        gyroSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
+        rotationVectorSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+            ?: sensorManager?.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
+        linearAccelSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
+        magneticSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
+        barometerSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_PRESSURE)
+        proximitySensor = sensorManager?.getDefaultSensor(Sensor.TYPE_PROXIMITY)
+
+        if (!hasDetectedStereoSetup) {
+            hasDetectedStereoSetup = true
+            detectMultiCameraStereoSetup()
+        }
+
+        _telemetry.value = _telemetry.value.copy(
+            isGravityAvailable = gravitySensor != null,
+            isGyroAvailable = gyroSensor != null,
+            isRotationVectorAvailable = rotationVectorSensor != null,
+            isLinearAccelAvailable = linearAccelSensor != null,
+            isBarometerAvailable = barometerSensor != null,
+            isMagnetometerAvailable = magneticSensor != null,
+            isProximityAvailable = proximitySensor != null,
+            isStereoCameraAvailable = isStereoAvailable,
+            stereoBaselineMm = detectedStereoBaselineMm,
+            proximityMaxRangeCm = proximitySensor?.maximumRange ?: 5.0f
+        )
+    }
+
     fun startListening() {
         if (isListening) return
         isListening = true
@@ -265,29 +295,18 @@ class SensorFusionCorrectionEngine(context: Context) : SensorEventListener {
             sensorThread = HandlerThread("SensorFusionBgThread", android.os.Process.THREAD_PRIORITY_MORE_FAVORABLE).apply { start() }
             sensorHandler = Handler(sensorThread!!.looper)
         }
-        val handler = sensorHandler
-
-        if (!hasDetectedStereoSetup) {
-            handler?.post {
-                if (!hasDetectedStereoSetup) {
-                    hasDetectedStereoSetup = true
-                    detectMultiCameraStereoSetup()
-                    if (isStereoAvailable) {
-                        _telemetry.value = _telemetry.value.copy(
-                            isStereoCameraAvailable = isStereoAvailable,
-                            stereoBaselineMm = detectedStereoBaselineMm
-                        )
-                    }
-                }
-            }
+        val handler = sensorHandler ?: return
+        handler.post {
+            if (!isListening) return@post
+            ensureSensorsInitializedLocked()
+            if (!isListening) return@post
+            gravitySensor?.let { sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME, handler) }
+            gyroSensor?.let { sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME, handler) }
+            rotationVectorSensor?.let { sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME, handler) }
+            linearAccelSensor?.let { sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME, handler) }
+            barometerSensor?.let { sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL, handler) }
+            proximitySensor?.let { sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL, handler) }
         }
-
-        gravitySensor?.let { sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME, handler) }
-        gyroSensor?.let { sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME, handler) }
-        rotationVectorSensor?.let { sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME, handler) }
-        linearAccelSensor?.let { sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME, handler) }
-        barometerSensor?.let { sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL, handler) }
-        proximitySensor?.let { sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL, handler) }
     }
 
     fun stopListening() {

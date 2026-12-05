@@ -97,9 +97,11 @@ fun ModernArCameraView(
     val isTakingPhoto by viewModel.isTakingPhoto.collectAsStateWithLifecycle()
     val effectiveTargetFps by viewModel.effectiveTargetFps.collectAsStateWithLifecycle()
     val isCameraSimulationActive by viewModel.isCameraSimulationActive.collectAsStateWithLifecycle()
+    val isArSessionResumed by viewModel.modernArEngine.isSessionResumedFlow.collectAsStateWithLifecycle()
 
     var textureViewRef by remember { mutableStateOf<TextureView?>(null) }
     var modernArVulkanViewRef by remember { mutableStateOf<VulkanArSceneView?>(null) }
+    var hasFirstCameraFrame by remember { mutableStateOf(false) }
 
     // Dedicated single-instance Camera2 manager scoped to this AR view instance
     val arHostToken = remember { Any() }
@@ -205,10 +207,21 @@ fun ModernArCameraView(
         label = "ArOverlayBackdropBlur"
     )
 
+    var lastAppliedRefreshHz by remember { mutableStateOf<Float?>(null) }
     LaunchedEffect(effectiveTargetFps, modernArVulkanViewRef) {
         val fpsFloat = effectiveTargetFps.toFloat()
         modernArVulkanViewRef?.setTargetFrameRate(fpsFloat)
-        (hostActivity as? com.example.MainActivity)?.enforceHighDisplayRefreshRate(fpsFloat)
+        val prev = lastAppliedRefreshHz
+        if (prev != null && prev != fpsFloat) {
+            (hostActivity as? com.example.MainActivity)?.enforceHighDisplayRefreshRate(fpsFloat)
+        }
+        lastAppliedRefreshHz = fpsFloat
+    }
+
+    LaunchedEffect(isArSessionResumed, modernArVulkanViewRef) {
+        if (isArSessionResumed) {
+            modernArVulkanViewRef?.notifyArSessionResumed()
+        }
     }
 
     val currentIsObscured by rememberUpdatedState(isObscuredByFullscreenOverlay)
@@ -234,7 +247,6 @@ fun ModernArCameraView(
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
-                    (hostActivity as? com.example.MainActivity)?.enforceHighDisplayRefreshRate(viewModel.effectiveTargetFps.value.toFloat())
                     hasCameraPermission = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
                     viewModel.registerArHost(arHostToken, camera2Manager)
                     if (!currentIsObscured) {
@@ -247,13 +259,12 @@ fun ModernArCameraView(
                             val tv = textureViewRef
                             if (tv != null && tv.isAvailable && !camera2Manager.isCameraActiveOrOpening()) {
                                 startCameraAndArPipeline(tv)
-                            } else if (viewModel.modernArEngine.session == null) {
-                                viewModel.checkAndInitArCore(hostActivity, forceRetry = true)
                             }
                         }
                     }
                 }
                 Lifecycle.Event.ON_PAUSE -> {
+                    hasFirstCameraFrame = false
                     modernArVulkanViewRef?.onPause()
                     viewModel.pauseArAndCameraIfOwned(arHostToken, camera2Manager)
                 }
@@ -482,6 +493,7 @@ fun ModernArCameraView(
 
                                 textureView.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                                     override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
+                                        hasFirstCameraFrame = false
                                         val rot = getDisplayRotation(ctx)
                                         viewModel.updateDisplayGeometry(rot, width, height)
                                         viewModel.modernArEngine.setDisplayGeometry(rot, width, height)
@@ -494,11 +506,16 @@ fun ModernArCameraView(
                                         camera2Manager.configureTransform(textureView, width, height)
                                     }
                                     override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
+                                        hasFirstCameraFrame = false
                                         modernArVulkanViewRef?.onPause()
                                         viewModel.pauseArAndCameraIfOwned(arHostToken, camera2Manager)
                                         return true
                                     }
-                                    override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {}
+                                    override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {
+                                        if (!hasFirstCameraFrame) {
+                                            hasFirstCameraFrame = true
+                                        }
+                                    }
                                 }
 
                                 textureView
@@ -507,12 +524,32 @@ fun ModernArCameraView(
                                 textureViewRef = tv
                             },
                             onRelease = { _ ->
+                                hasFirstCameraFrame = false
                                 modernArVulkanViewRef?.onPause()
                                 viewModel.pauseArAndCameraIfOwned(arHostToken, camera2Manager)
                                 textureViewRef = null
                             },
                             modifier = Modifier.fillMaxSize()
                         )
+
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = !hasFirstCameraFrame,
+                            exit = androidx.compose.animation.fadeOut(animationSpec = tween(220))
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(MaterialTheme.colorScheme.surfaceContainerLowest),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(36.dp),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    strokeWidth = 3.dp
+                                )
+                            }
+                        }
                     }
 
                     // 2. 3D Augmented Overlay Canvas (Planes, Projected Points, Lines, Measurements, Reticle)

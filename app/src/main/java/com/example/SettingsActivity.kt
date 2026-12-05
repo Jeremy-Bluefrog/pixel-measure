@@ -61,11 +61,13 @@ class SettingsActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        viewModel = ViewModelProvider(this)[MeasureViewModel::class.java]
-
         val sysNight = (resources.configuration.uiMode and
             android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
+        applyEdgeToEdgeIfChanged(sysNight)
+
+        viewModel = ViewModelProvider(this)[MeasureViewModel::class.java]
+
         val initialDark = when (viewModel.themeMode.value) {
             "LIGHT" -> false
             "DARK" -> true
@@ -73,17 +75,21 @@ class SettingsActivity : ComponentActivity() {
         }
         applyEdgeToEdgeIfChanged(initialDark)
 
-        val isWide = runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                this.display?.isWideColorGamut == true
-            } else {
-                @Suppress("DEPRECATION")
-                windowManager.defaultDisplay?.isWideColorGamut == true
-            }
-        }.getOrDefault(false)
-        if (isWide) {
-            runCatching {
-                window.colorMode = android.content.pm.ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
+        window.decorView.post {
+            if (!isFinishing && !isDestroyed) {
+                val isWide = runCatching {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        this.display?.isWideColorGamut == true
+                    } else {
+                        @Suppress("DEPRECATION")
+                        windowManager.defaultDisplay?.isWideColorGamut == true
+                    }
+                }.getOrDefault(false)
+                if (isWide && window.colorMode != android.content.pm.ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT) {
+                    runCatching {
+                        window.colorMode = android.content.pm.ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
+                    }
+                }
             }
         }
 
