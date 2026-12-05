@@ -123,6 +123,15 @@ object TranslationManager {
         Language("sa", "संस्कृतम्", "Sanskrit")
     )
 
+    private fun getLanguageMap(code: String): Map<String, String>? {
+        TranslationDataCore.entries[code]?.let { return it }
+        return when (code) {
+            "ja", "ko", "vi", "th", "id", "hi", "ar", "ru" -> TranslationDataMajor1.entries[code]
+            "es", "es-419", "fr", "fr-CA", "de", "it", "pt", "pt-BR" -> TranslationDataMajor2.entries[code]
+            else -> TranslationDataExtended1.entries[code] ?: TranslationDataExtended2.entries[code]
+        }
+    }
+
     private val translations: Map<String, Map<String, String>> by lazy {
         buildMap(120) {
             putAll(TranslationDataCore.entries)
@@ -134,7 +143,7 @@ object TranslationManager {
     }
 
     fun getString(key: String, langCode: String): String {
-        translations[langCode]?.get(key)?.takeIf { it.isNotEmpty() }?.let { return it }
+        getLanguageMap(langCode)?.get(key)?.takeIf { it.isNotEmpty() }?.let { return it }
 
         if (langCode.contains('-')) {
             val baseCode = if (langCode.equals("zh-HK", ignoreCase = true)) {
@@ -142,11 +151,11 @@ object TranslationManager {
             } else {
                 langCode.substringBefore('-')
             }
-            translations[baseCode]?.get(key)?.takeIf { it.isNotEmpty() }?.let { return it }
+            getLanguageMap(baseCode)?.get(key)?.takeIf { it.isNotEmpty() }?.let { return it }
         }
 
-        translations["en"]?.get(key)?.takeIf { it.isNotEmpty() }?.let { return it }
-        translations["zh-TW"]?.get(key)?.takeIf { it.isNotEmpty() }?.let { return it }
+        TranslationDataCore.entries["en"]?.get(key)?.takeIf { it.isNotEmpty() }?.let { return it }
+        TranslationDataCore.entries["zh-TW"]?.get(key)?.takeIf { it.isNotEmpty() }?.let { return it }
         return key
     }
 
@@ -157,7 +166,7 @@ object TranslationManager {
         }.getOrDefault(template)
     }
 
-    fun allKeys(): Set<String> = translations["zh-TW"]?.keys ?: emptySet()
+    fun allKeys(): Set<String> = TranslationDataCore.entries["zh-TW"]?.keys ?: emptySet()
 
     fun allTranslationsMap(): Map<String, Map<String, String>> = translations
 

@@ -402,12 +402,21 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
                 return@withLock null
             }
             hasCheckedArCore = true
-            val installReady = if (activity != null) {
-                withContext(Dispatchers.Main) {
-                    modernArEngine.ensureInstallReadyOnMainThread(activity, explicitUserAction = false)
+            val precondition = withContext(Dispatchers.IO) {
+                modernArEngine.checkPreconditionsOffMainThread()
+            }
+            val installReady = when (precondition) {
+                ModernArEngine.PreconditionCheckResult.READY -> true
+                ModernArEngine.PreconditionCheckResult.NOT_READY -> false
+                ModernArEngine.PreconditionCheckResult.NEEDS_MAIN_THREAD_INSTALL -> {
+                    if (activity != null) {
+                        withContext(Dispatchers.Main) {
+                            modernArEngine.ensureInstallReadyOnMainThread(activity, explicitUserAction = false)
+                        }
+                    } else {
+                        false
+                    }
                 }
-            } else {
-                true
             }
             if (!installReady) {
                 withContext(Dispatchers.Main) {
@@ -445,7 +454,14 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun warmUpArCoreAvailability() {
-        modernArEngine.warmUpAvailability()
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = modernArEngine.checkPreconditionsOffMainThread()
+            if (result != ModernArEngine.PreconditionCheckResult.NOT_READY) {
+                withContext(Dispatchers.Main) {
+                    modernArEngine.warmUpAvailability()
+                }
+            }
+        }
     }
 
     fun isArCoreInstalled(): Boolean = ModernArEngine.isArCorePackageInstalled(app)

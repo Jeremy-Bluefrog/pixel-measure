@@ -459,6 +459,52 @@ class ModernArEngine(private val context: Context) {
         return availability
     }
 
+    enum class PreconditionCheckResult {
+        READY,
+        NEEDS_MAIN_THREAD_INSTALL,
+        NOT_READY
+    }
+
+    /**
+     * Thread-safe ARCore package & availability check intended to run on [kotlinx.coroutines.Dispatchers.IO].
+     * Never blocks the UI Main thread with PackageManager/Play Store Binder IPCs.
+     */
+    fun checkPreconditionsOffMainThread(): PreconditionCheckResult {
+        val arCoreInstalled = isArCorePackageInstalled(context)
+        if (!arCoreInstalled && (!canQueryPlayStoreForArCoreInstall(context) || playStoreInstallServiceBindFailed)) {
+            isSupported = false
+            _arCoreStatus.value = ArCoreEngineStatus.NEEDS_INSTALLATION
+            _arCoreStatusMessage.value = TranslationManager.getString("arcore_not_installed", currentLangCode)
+            return PreconditionCheckResult.NOT_READY
+        }
+
+        val availability = checkAvailabilityWithTransientRetry()
+        if (availability == ArCoreApk.Availability.UNSUPPORTED_DEVICE_NOT_CAPABLE && !isRobolectricEnvironment()) {
+            isSupported = false
+            _arCoreStatus.value = ArCoreEngineStatus.UNSUPPORTED
+            _arCoreStatusMessage.value = TranslationManager.getString("arcore_unsupported", currentLangCode)
+            return PreconditionCheckResult.NOT_READY
+        }
+
+        if (!arCoreInstalled ||
+            availability == ArCoreApk.Availability.SUPPORTED_NOT_INSTALLED ||
+            availability == ArCoreApk.Availability.SUPPORTED_APK_TOO_OLD
+        ) {
+            if (!canQueryPlayStoreForArCoreInstall(context) || playStoreInstallServiceBindFailed) {
+                isSupported = false
+                _arCoreStatus.value = ArCoreEngineStatus.NEEDS_INSTALLATION
+                _arCoreStatusMessage.value = if (availability == ArCoreApk.Availability.SUPPORTED_APK_TOO_OLD) {
+                    TranslationManager.getString("arcore_too_old", currentLangCode)
+                } else {
+                    TranslationManager.getString("arcore_not_installed", currentLangCode)
+                }
+                return PreconditionCheckResult.NOT_READY
+            }
+            return PreconditionCheckResult.NEEDS_MAIN_THREAD_INSTALL
+        }
+        return PreconditionCheckResult.READY
+    }
+
     /**
      * Must be called on the UI / Main thread when an Activity is available!
      * Follows Google ARCore's official checkAvailability + requestInstall(activity, userRequestedInstall) flow.

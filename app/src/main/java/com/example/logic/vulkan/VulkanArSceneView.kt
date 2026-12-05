@@ -242,26 +242,41 @@ class VulkanArSceneView(
             Choreographer.getInstance().removeFrameCallback(this)
         } catch (_: Throwable) {}
 
+        val isMainThread = android.os.Looper.myLooper() == android.os.Looper.getMainLooper()
         handlerToClear?.removeCallbacks(frameProcessRunnable)
-        handlerToClear?.post {
-            adpfHintSession?.close()
-            adpfHintSession = null
-            modernArEngine?.detachGlContext()
-        }
-
-        // Enforce synchronous GPU idle wait before destroying window context
-        frameSyncManager.waitAllFencesIdle(timeoutMs = 150L)
-
-        if (threadToJoin != null) {
-            threadToJoin.quitSafely()
-            if (Thread.currentThread() !== threadToJoin) {
-                try {
-                    threadToJoin.join(250)
-                } catch (_: InterruptedException) {}
+        if (isMainThread) {
+            val postedCleanup = handlerToClear?.post {
+                frameSyncManager.waitAllFencesIdle(timeoutMs = 150L)
+                adpfHintSession?.close()
+                adpfHintSession = null
+                modernArEngine?.detachGlContext()
+                frameSyncManager.reset()
+            } == true
+            if (!postedCleanup) {
+                frameSyncManager.reset()
             }
-        }
+            threadToJoin?.quitSafely()
+        } else {
+            handlerToClear?.post {
+                adpfHintSession?.close()
+                adpfHintSession = null
+                modernArEngine?.detachGlContext()
+            }
 
-        frameSyncManager.reset()
+            // Enforce synchronous GPU idle wait before destroying window context off the Main thread
+            frameSyncManager.waitAllFencesIdle(timeoutMs = 150L)
+
+            if (threadToJoin != null) {
+                threadToJoin.quitSafely()
+                if (Thread.currentThread() !== threadToJoin) {
+                    try {
+                        threadToJoin.join(250)
+                    } catch (_: InterruptedException) {}
+                }
+            }
+
+            frameSyncManager.reset()
+        }
     }
 
     private fun handleWatchdogTimeoutRecovery() {
@@ -307,9 +322,11 @@ class VulkanArSceneView(
     override fun doFrame(frameTimeNanos: Long) {
         if (isDestroyed || !isRendering || !_renderState.get().canRender) return
 
+        val shouldDispatch = modernArEngine?.isSessionResumed == true
         // Throttle 90Hz/120Hz Pixel Smooth Display Choreographer callbacks to target AR cadence (30/60Hz)
         // and coalesce pending runnables so slow frames never cause queue buildup or fence timeouts.
-        if ((lastDispatchedDoFrameNs == 0L || (frameTimeNanos - lastDispatchedDoFrameNs) >= minFrameIntervalNs) &&
+        if (shouldDispatch &&
+            (lastDispatchedDoFrameNs == 0L || (frameTimeNanos - lastDispatchedDoFrameNs) >= minFrameIntervalNs) &&
             isFrameScheduled.compareAndSet(false, true)
         ) {
             lastDispatchedDoFrameNs = frameTimeNanos

@@ -216,7 +216,8 @@ class HighSpeedCamera2Manager(private val context: Context) {
             val thread = backgroundThread
             backgroundHandler?.removeCallbacksAndMessages(null)
             thread?.quitSafely()
-            if (thread != null && Thread.currentThread() !== thread) {
+            val isMainThread = android.os.Looper.myLooper() == android.os.Looper.getMainLooper()
+            if (thread != null && Thread.currentThread() !== thread && !isMainThread) {
                 thread.join(300)
             }
             backgroundThread = null
@@ -1043,6 +1044,7 @@ class HighSpeedCamera2Manager(private val context: Context) {
         val deviceToClose: CameraDevice?
         val surfaceToRelease: Surface?
         val bgHandlerToClear: Handler?
+        val bgThreadToQuit: HandlerThread?
         synchronized(cameraStateLock) {
             cameraGeneration.incrementAndGet()
             isClosed = true
@@ -1062,26 +1064,51 @@ class HighSpeedCamera2Manager(private val context: Context) {
             previewSurface = null
             previewRequestBuilder = null
             bgHandlerToClear = backgroundHandler
+            bgThreadToQuit = backgroundThread
+            backgroundHandler = null
+            backgroundThread = null
         }
         mainHandler.removeCallbacksAndMessages(null)
+        val closeResources = Runnable {
+            try {
+                try {
+                    sessionToClose?.stopRepeating()
+                } catch (_: Throwable) {}
+                try {
+                    sessionToClose?.close()
+                } catch (_: Throwable) {}
+                try {
+                    deviceToClose?.close()
+                } catch (_: Throwable) {}
+                try {
+                    surfaceToRelease?.release()
+                } catch (_: Throwable) {}
+            } catch (e: Throwable) {
+                Log.w(TAG, "Error closing camera: ${e.message}")
+            }
+        }
+        val isMainThread = android.os.Looper.myLooper() == android.os.Looper.getMainLooper()
+        val hasLiveBg = bgHandlerToClear != null && bgThreadToQuit?.isAlive == true
         try {
             bgHandlerToClear?.removeCallbacksAndMessages(null)
-            try {
-                sessionToClose?.stopRepeating()
-            } catch (_: Throwable) {}
-            try {
-                sessionToClose?.close()
-            } catch (_: Throwable) {}
-            try {
-                deviceToClose?.close()
-            } catch (_: Throwable) {}
-            try {
-                surfaceToRelease?.release()
-            } catch (_: Throwable) {}
+            if (isMainThread && hasLiveBg) {
+                val posted = runCatching { bgHandlerToClear!!.post(closeResources) }.getOrDefault(false)
+                if (!posted) {
+                    closeResources.run()
+                }
+                bgThreadToQuit?.quitSafely()
+            } else {
+                closeResources.run()
+                bgThreadToQuit?.quitSafely()
+                if (!isMainThread && bgThreadToQuit != null && Thread.currentThread() !== bgThreadToQuit) {
+                    try {
+                        bgThreadToQuit.join(300)
+                    } catch (_: InterruptedException) {}
+                }
+            }
         } catch (e: Throwable) {
-            Log.w(TAG, "Error closing camera: ${e.message}")
+            Log.w(TAG, "Error scheduling camera close: ${e.message}")
         } finally {
-            stopBackgroundThread()
             onCaptureFocusStateChanged?.invoke(true)
         }
     }

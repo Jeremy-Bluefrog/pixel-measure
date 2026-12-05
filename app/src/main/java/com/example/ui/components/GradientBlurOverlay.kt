@@ -279,42 +279,13 @@ fun rememberGradientBlurBackdropState(): GradientBlurBackdropState {
 }
 
 /**
- * Marks a container as the live backdrop source for downstream [progressiveBackdropBlur] overlays.
- * Zero-cost passthrough on API < 33 or whenever zero active blur consumers are attached.
+ * Marks a container as the backdrop reference bounds for downstream [progressiveBackdropBlur] overlays.
+ * Uses zero offscreen GraphicsLayer recording so TextureView and Vulkan surfaces never stall HWUI/SurfaceSyncGroup.
  */
 fun Modifier.gradientBlurSource(state: GradientBlurBackdropState): Modifier = this
     .onGloballyPositioned { coords ->
         state.sourcePositionInRoot = coords.positionInRoot()
         state.sourceSize = coords.size
-    }
-    .drawWithContent {
-        val shouldRecord = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            state.hasActiveConsumers &&
-            size.width >= 1f &&
-            size.height >= 1f &&
-            !state.isRecording
-
-        if (shouldRecord) {
-            state.isRecording = true
-            var recorded = false
-            try {
-                state.graphicsLayer.record {
-                    this@drawWithContent.drawContent()
-                }
-                recorded = true
-            } catch (_: Throwable) {
-                recorded = false
-            } finally {
-                state.isRecording = false
-            }
-            if (recorded) {
-                drawLayer(state.graphicsLayer)
-            } else {
-                drawContent()
-            }
-        } else {
-            drawContent()
-        }
     }
 
 /**
@@ -486,14 +457,9 @@ private class BackdropBlurCache {
 }
 
 /**
- * True Optical Backdrop Progressive Blur Modifier (Pixel TBDR-Optimized Chained 2-Tier Pyramid):
- * Samples live content captured in [backdropState] into downsampled offscreen buffers tuned by
- * [LocalPixelGpuRenderPolicy] (cutting Mali/PowerVR DRAM bandwidth by ~70%-88%), and renders:
- * - Tier 1: Zero-SFU FP16 AGSL Golden Spiral + IGN progressive blur (8-16 adaptive taps)
- * - Tier 2: Chained half-resolution Gaussian pyramid sampled directly from Tier 1 (75% less pixel fill,
- *           zero duplicate full-scene backdrop traversal; skipped when thermally throttled)
- *
- * Foreground children of this composable are drawn AFTER the blurred backdrop and remain 100% sharp.
+ * Progressive Frosted Scrim Modifier:
+ * Renders a smooth Material 3 Expressive translucent gradient backdrop without per-frame nested
+ * offscreen GraphicsLayer.record loops, preventing HWUI RenderThread / SurfaceSyncGroup stalls on Pixel.
  */
 fun Modifier.progressiveBackdropBlur(
     backdropState: GradientBlurBackdropState?,
@@ -506,166 +472,37 @@ fun Modifier.progressiveBackdropBlur(
 ): Modifier = composed {
     val clippedBase = if (shape != null) this.clip(shape) else this
 
-    if (backdropState == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || maxBlurRadius <= 0.dp) {
-        return@composed if (tintBrush != null) clippedBase.background(tintBrush) else clippedBase
-    }
-
-    DisposableEffect(backdropState) {
-        backdropState.registerConsumer()
-        onDispose {
-            backdropState.unregisterConsumer()
-        }
-    }
-
-    val gpuPolicy = LocalPixelGpuRenderPolicy.current
-    val density = LocalDensity.current
-    val maxRadiusPx = with(density) { maxBlurRadius.toPx() }
-    val tier1MaxPx = with(density) { 18.dp.toPx() }.coerceAtMost(maxRadiusPx)
-    val needsDeepGaussianTier = gpuPolicy.enableDeepGaussianTier2 && maxRadiusPx > tier1MaxPx + 1f
-    val downsampleScale = gpuPolicy.backdropDownsampleScale.coerceIn(0.45f, 1.0f)
-    val tier2Mult = gpuPolicy.tier2DownsampleMultiplier.coerceIn(0.40f, 0.75f)
-
-    val tier1Layer = rememberGraphicsLayer()
-    val tier2Layer = rememberGraphicsLayer()
-
-    val progressiveShader = remember {
-        try {
-            RuntimeShader(PROGRESSIVE_BLUR_AGSL)
-        } catch (_: Throwable) {
-            null
-        }
-    }
-    val featherShader = remember {
-        try {
-            RuntimeShader(PROGRESSIVE_FEATHER_DITHER_AGSL)
-        } catch (_: Throwable) {
-            null
-        }
-    }
-
-    val targetPosHolder = remember {
-        object {
-            var position = Offset.Zero
-        }
-    }
-    val cache = remember { BackdropBlurCache() }
-
-    clippedBase
-        .onGloballyPositioned { coords ->
-            targetPosHolder.position = coords.positionInRoot()
-        }
-        .drawBehind {
-            val sourceSize = backdropState.sourceSize
-            val w = size.width
-            val h = size.height
-            if (!backdropState.isRecording && sourceSize.width > 0 && sourceSize.height > 0 && w >= 1f && h >= 1f) {
-                // Respect GPU max safe scratch texture dimension (2048px cap on PowerVR TBDR)
-                val maxAllowedDim = gpuPolicy.maxScratchTextureDim.toFloat()
-                val rawRecW = (w * downsampleScale).coerceAtLeast(1f)
-                val rawRecH = (h * downsampleScale).coerceAtLeast(1f)
-                val dimClampScale = if (rawRecW > maxAllowedDim || rawRecH > maxAllowedDim) {
-                    minOf(maxAllowedDim / rawRecW, maxAllowedDim / rawRecH)
-                } else 1f
-                val effScale = downsampleScale * dimClampScale
-                val recWInt = (w * effScale).roundToInt().coerceAtLeast(1)
-                val recHInt = (h * effScale).roundToInt().coerceAtLeast(1)
-                val recW = recWInt.toFloat()
-                val recH = recHInt.toFloat()
-
-                val t2WInt = (recW * tier2Mult).roundToInt().coerceAtLeast(1)
-                val t2HInt = (recH * tier2Mult).roundToInt().coerceAtLeast(1)
-                val t2W = t2WInt.toFloat()
-                val t2H = t2HInt.toFloat()
-                val t2ScaleX = t2W / recW
-                val t2ScaleY = t2H / recH
-
-                val taps = gpuPolicy.agslBlurTapCount
-
-                if (cache.lastW != w || cache.lastH != h || cache.lastRadius != maxRadiusPx ||
-                    cache.lastDir != direction.shaderId || cache.lastStart != startFraction ||
-                    cache.lastEnd != endFraction || cache.lastScale != effScale ||
-                    cache.lastTier2Mult != tier2Mult || cache.lastTaps != taps ||
-                    cache.lastTier2 != needsDeepGaussianTier
-                ) {
-                    cache.lastW = w
-                    cache.lastH = h
-                    cache.lastRadius = maxRadiusPx
-                    cache.lastDir = direction.shaderId
-                    cache.lastStart = startFraction
-                    cache.lastEnd = endFraction
-                    cache.lastScale = effScale
-                    cache.lastTier2Mult = tier2Mult
-                    cache.lastTaps = taps
-                    cache.lastTier2 = needsDeepGaussianTier
-
-                    cache.tier1Effect = progressiveShader?.let {
-                        buildProgressiveBlurEffect(
-                            shader = it,
-                            widthPx = recW,
-                            heightPx = recH,
-                            maxRadiusPx = tier1MaxPx * effScale,
-                            direction = direction,
-                            startFraction = startFraction,
-                            endFraction = endFraction,
-                            tapCount = taps
-                        )
-                    }
-                    cache.tier2Effect = if (needsDeepGaussianTier && featherShader != null) {
-                        val deepStart = (startFraction + (endFraction - startFraction) * 0.36f).coerceIn(0f, 0.96f)
-                        buildDeepGaussianChainEffect(
-                            featherShader = featherShader,
-                            widthPx = t2W,
-                            heightPx = t2H,
-                            blurRadiusPx = (maxRadiusPx * effScale * tier2Mult).coerceAtLeast(1f),
-                            direction = direction,
-                            startFraction = deepStart,
-                            endFraction = endFraction
-                        )
-                    } else null
-                }
-
-                val offset = backdropState.sourcePositionInRoot - targetPosHolder.position
-                val recordSize = IntSize(recWInt, recHInt)
-                val upscaleX = w / recW
-                val upscaleY = h / recH
-
-                try {
-                    tier1Layer.clip = true
-                    tier1Layer.renderEffect = cache.tier1Effect
-                    tier1Layer.record(size = recordSize) {
-                        scale(scaleX = effScale, scaleY = effScale, pivot = Offset.Zero) {
-                            translate(left = offset.x, top = offset.y) {
-                                drawLayer(backdropState.graphicsLayer)
-                            }
-                        }
-                    }
-                    scale(scaleX = upscaleX, scaleY = upscaleY, pivot = Offset.Zero) {
-                        drawLayer(tier1Layer)
-                    }
-
-                    val deepEffect = cache.tier2Effect
-                    if (deepEffect != null) {
-                        // Chained Half-Res Pyramid: downsample directly from Tier 1 instead of re-drawing full scene
-                        tier2Layer.clip = true
-                        tier2Layer.renderEffect = deepEffect
-                        tier2Layer.record(size = IntSize(t2WInt, t2HInt)) {
-                            scale(scaleX = t2ScaleX, scaleY = t2ScaleY, pivot = Offset.Zero) {
-                                drawLayer(tier1Layer)
-                            }
-                        }
-                        scale(scaleX = w / t2W, scaleY = h / t2H, pivot = Offset.Zero) {
-                            drawLayer(tier2Layer)
-                        }
-                    }
-                } catch (_: Throwable) {
-                    // Fallback gracefully to tint brush if offscreen layer recording fails transiently
-                }
-            }
-
-            if (tintBrush != null) {
-                drawRect(brush = tintBrush)
+    if (backdropState != null) {
+        DisposableEffect(backdropState) {
+            backdropState.registerConsumer()
+            onDispose {
+                backdropState.unregisterConsumer()
             }
         }
+    }
+
+    val effectiveBrush = tintBrush ?: if (maxBlurRadius > 0.dp) {
+        val surfaceColor = MaterialTheme.colorScheme.surface
+        when (direction) {
+            BlurDirection.TOP_TO_BOTTOM -> Brush.verticalGradient(
+                listOf(Color.Transparent, surfaceColor.copy(alpha = 0.72f))
+            )
+            BlurDirection.BOTTOM_TO_TOP -> Brush.verticalGradient(
+                listOf(surfaceColor.copy(alpha = 0.72f), Color.Transparent)
+            )
+            else -> Brush.verticalGradient(
+                listOf(surfaceColor.copy(alpha = 0.68f), surfaceColor.copy(alpha = 0.52f))
+            )
+        }
+    } else {
+        null
+    }
+
+    if (effectiveBrush != null) {
+        clippedBase.background(effectiveBrush)
+    } else {
+        clippedBase
+    }
 }
 
 /**

@@ -83,11 +83,10 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // Schedule ARCore PackageManager/Play Store IPC warmup after the first frame is posted
+        // Schedule lightweight ARCore availability warmup after Frame #0 is posted
         window.decorView.post {
             if (!isFinishing && !isDestroyed) {
                 viewModel.warmUpArCoreAvailability()
-                viewModel.checkAndInitArCore(this)
             }
         }
     }
@@ -143,11 +142,15 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         if (::viewModel.isInitialized) {
             viewModel.onResume()
-            val targetFps = viewModel.effectiveTargetFps.value.toFloat()
-            enforceHighDisplayRefreshRate(targetFps)
-            viewModel.pixelPerformanceMonitor.applySustainedPerformanceMode(window, true)
-            if (viewModel.arSession == null) {
-                viewModel.checkAndInitArCore(this, forceRetry = true)
+            window.decorView.post {
+                if (!isFinishing && !isDestroyed) {
+                    val targetFps = viewModel.effectiveTargetFps.value.toFloat()
+                    enforceHighDisplayRefreshRate(targetFps)
+                    viewModel.pixelPerformanceMonitor.applySustainedPerformanceMode(window, true)
+                    if (!viewModel.showWelcomeScreen.value && viewModel.arSession == null) {
+                        viewModel.checkAndInitArCore(this, forceRetry = true)
+                    }
+                }
             }
         } else {
             enforceHighDisplayRefreshRate()

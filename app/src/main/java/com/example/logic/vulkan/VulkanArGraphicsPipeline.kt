@@ -144,9 +144,7 @@ class VulkanArGraphicsPipeline(
     private val dynamicLineBatchBuffers = arrayOfNulls<FloatBuffer>(2)
     private val maxBatchVertices = 4096
 
-    init {
-        initializePipeline()
-    }
+    private val pipelineLock = Any()
 
     fun updateGpuPolicy(thermalTier: ThermalTier, targetFps: Int) {
         currentRenderPolicy = PixelGpuOptimizer.evaluateRenderPolicy(
@@ -251,6 +249,15 @@ class VulkanArGraphicsPipeline(
      * Applies Android Pre-Rotation when needed and batches all active line segments into a
      * double-buffered GPU draw call buffer synchronized via VkFences.
      */
+    private fun ensurePipelineInitialized() {
+        if (isInitialized) return
+        synchronized(pipelineLock) {
+            if (!isInitialized) {
+                initializePipeline()
+            }
+        }
+    }
+
     fun recordAndExecuteDrawPass(
         viewMatrix: FloatArray,
         projectionMatrix: FloatArray,
@@ -262,6 +269,7 @@ class VulkanArGraphicsPipeline(
         displayRotation: Int = Surface.ROTATION_0,
         onVulkanFrameRendered: (latencyMs: Float) -> Unit = {}
     ) {
+        ensurePipelineInitialized()
         val slot = syncManager.acquireNextFrameSlot(timeoutMs = 64L)
         if (slot < 0) {
             // Slot acquire timed out (GPU busy or stalling); skip this frame gracefully to maintain stability
@@ -411,7 +419,9 @@ class VulkanArGraphicsPipeline(
     }
 
     fun release() {
-        syncManager.waitAllFencesIdle(timeoutMs = 150L)
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+            syncManager.waitAllFencesIdle(timeoutMs = 150L)
+        }
         syncManager.reset()
         gridVertexBuffer = null
         for (i in dynamicLineBatchBuffers.indices) {

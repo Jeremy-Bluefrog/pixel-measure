@@ -300,7 +300,8 @@ class SensorFusionCorrectionEngine(context: Context) : SensorEventListener {
             sensorHandler?.removeCallbacksAndMessages(null)
             val thread = sensorThread
             thread?.quitSafely()
-            if (thread != null && Thread.currentThread() !== thread) {
+            val isMainThread = android.os.Looper.myLooper() == android.os.Looper.getMainLooper()
+            if (thread != null && Thread.currentThread() !== thread && !isMainThread) {
                 try {
                     thread.join(200)
                 } catch (_: InterruptedException) {}

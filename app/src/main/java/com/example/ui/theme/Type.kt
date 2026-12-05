@@ -15,13 +15,30 @@ val GoogleSansRounded = FontFamily(
     Font(R.font.nunito, FontWeight.Normal)
 )
 
+@Volatile
+private var cachedRegularRoundedTypeface: Typeface? = null
+
+@Volatile
+private var cachedBoldRoundedTypeface: Typeface? = null
+
 fun loadRoundedNativeTypeface(context: Context, isBold: Boolean = true): Typeface {
-    val base = try {
+    if (isBold) {
+        cachedBoldRoundedTypeface?.let { return it }
+    } else {
+        cachedRegularRoundedTypeface?.let { return it }
+    }
+    val base = cachedRegularRoundedTypeface ?: try {
         ResourcesCompat.getFont(context, R.font.nunito) ?: Typeface.DEFAULT
     } catch (_: Throwable) {
         Typeface.DEFAULT
+    }.also { cachedRegularRoundedTypeface = it }
+    return if (isBold) {
+        (cachedBoldRoundedTypeface ?: Typeface.create(base, Typeface.BOLD).also {
+            cachedBoldRoundedTypeface = it
+        })
+    } else {
+        base
     }
-    return if (isBold) Typeface.create(base, Typeface.BOLD) else base
 }
 
 /**

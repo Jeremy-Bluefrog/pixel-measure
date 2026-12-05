@@ -46,10 +46,8 @@ import com.example.ui.components.GradientBlurTopBar
 import com.example.ui.components.LocalPixelGpuRenderPolicy
 import com.example.ui.components.ModernArCameraView
 import com.example.ui.components.RulerComponent
-import com.example.ui.components.gradientBlurSource
 import com.example.ui.components.hardwareBackdropBlur
 import com.example.ui.components.progressiveGlass
-import com.example.ui.components.rememberGradientBlurBackdropState
 import com.example.logic.TranslationManager
 import com.example.ui.i18n.LocalAppLanguage
 import com.example.ui.i18n.tr
@@ -238,7 +236,6 @@ fun MainScreen(viewModel: MeasureViewModel) {
                 }
 
                 // Primary Workspace Layout
-                val mainBackdropState = rememberGradientBlurBackdropState()
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -269,7 +266,7 @@ fun MainScreen(viewModel: MeasureViewModel) {
                                     if (currentMode != 0) {
                                         GradientBlurScrim(
                                             isTop = false,
-                                            backdropState = mainBackdropState,
+                                            backdropState = null,
                                             blurRadius = 14.dp,
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -318,7 +315,6 @@ fun MainScreen(viewModel: MeasureViewModel) {
                                 contentKey = { it },
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .gradientBlurSource(mainBackdropState)
                                     .hardwareBackdropBlur(
                                         enabled = isTranslucentOverlayActive,
                                         blurRadius = hardwareBlurRadius
@@ -375,10 +371,10 @@ fun MainScreen(viewModel: MeasureViewModel) {
                                             .fillMaxWidth()
                                             .clip(bannerShape)
                                             .progressiveGlass(
-                                                backdropState = mainBackdropState,
+                                                backdropState = null,
                                                 direction = BlurDirection.BOTTOM_TO_TOP,
                                                 maxBlurRadius = 18.dp,
-                                                tintColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.84f),
+                                                tintColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.90f),
                                                 shape = bannerShape,
                                                 borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
                                             )

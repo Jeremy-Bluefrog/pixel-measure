@@ -382,7 +382,6 @@ fun ModernArCameraView(
         val adaptiveState = LocalAdaptiveWindowState.current
         val (hingeTrackerModifier, hingeMetrics) = rememberLocalHingeTracker(adaptiveState)
         val density = LocalDensity.current
-        val arBackdropState = rememberGradientBlurBackdropState()
 
         val triggerShutterFlash: () -> Unit = remember(coroutineScope) {
             {
@@ -399,7 +398,6 @@ fun ModernArCameraView(
                 BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxSize()
-                        .gradientBlurSource(arBackdropState)
                 ) {
                     val viewportPxW = with(density) { maxWidth.roundToPx() }
                     val viewportPxH = with(density) { maxHeight.roundToPx() }
@@ -716,7 +714,7 @@ fun ModernArCameraView(
                     if (!isTakingPhoto) {
                         GradientBlurScrim(
                             isTop = true,
-                            backdropState = arBackdropState,
+                            backdropState = null,
                             blurRadius = 16.dp,
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
@@ -743,7 +741,7 @@ fun ModernArCameraView(
 
                         GradientBlurScrim(
                             isTop = false,
-                            backdropState = arBackdropState,
+                            backdropState = null,
                             blurRadius = 18.dp,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
