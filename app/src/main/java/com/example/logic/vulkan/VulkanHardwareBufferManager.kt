@@ -4,7 +4,6 @@ import android.graphics.PixelFormat
 import android.hardware.HardwareBuffer
 import android.media.Image
 import android.media.ImageReader
-import android.os.Build
 import android.util.Log
 import android.view.Surface
 

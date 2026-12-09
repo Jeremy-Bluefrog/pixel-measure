@@ -1,6 +1,5 @@
 package com.example
 
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -17,6 +16,8 @@ import com.example.ui.viewmodel.MeasureViewModel
 class MainActivity : ComponentActivity() {
 
     private var appliedEdgeToEdgeDark: Boolean? = null
+
+    private var hasCommittedFirstFrame = false
 
     private fun applyEdgeToEdgeIfChanged(darkTheme: Boolean) {
         if (appliedEdgeToEdgeDark == darkTheme) return
@@ -41,16 +42,16 @@ class MainActivity : ComponentActivity() {
         val sysNight = (resources.configuration.uiMode and
             android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
-        applyEdgeToEdgeIfChanged(sysNight)
-
-        viewModel = ViewModelProvider(this)[MeasureViewModel::class.java]
-
-        val initialDark = when (viewModel.themeMode.value) {
+        val savedThemeMode = getSharedPreferences("measure_app_prefs", MODE_PRIVATE)
+            .getString("theme_mode", "SYSTEM")
+        val initialDark = when (savedThemeMode) {
             "LIGHT" -> false
             "DARK" -> true
             else -> sysNight
         }
         applyEdgeToEdgeIfChanged(initialDark)
+
+        viewModel = ViewModelProvider(this)[MeasureViewModel::class.java]
 
         setContent {
             val dynamicColor by viewModel.dynamicColorEnabled.collectAsStateWithLifecycle()
@@ -64,46 +65,50 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(darkTheme) {
                 applyEdgeToEdgeIfChanged(darkTheme)
             }
+            androidx.compose.runtime.DisposableEffect(window) {
+                val decor = window.decorView
+                var triggered = false
+                val drawListener = object : android.view.ViewTreeObserver.OnDrawListener {
+                    override fun onDraw() {
+                        if (triggered) return
+                        triggered = true
+                        val self = this
+                        decor.post {
+                            val vto = decor.viewTreeObserver
+                            if (vto.isAlive) {
+                                vto.removeOnDrawListener(self)
+                            }
+                            if (!isFinishing && !isDestroyed && !hasCommittedFirstFrame) {
+                                hasCommittedFirstFrame = true
+                                viewModel.warmUpArCoreAvailability()
+                                viewModel.pixelPerformanceMonitor.applySustainedPerformanceModeAsync(window, true)
+                            }
+                        }
+                    }
+                }
+                decor.viewTreeObserver.addOnDrawListener(drawListener)
+                onDispose {
+                    val vto = decor.viewTreeObserver
+                    if (vto.isAlive) {
+                        vto.removeOnDrawListener(drawListener)
+                    }
+                }
+            }
+            androidx.activity.compose.ReportDrawn()
             MyApplicationTheme(darkTheme = darkTheme, dynamicColor = dynamicColor) {
                 MainScreen(viewModel = viewModel)
-            }
-        }
-
-        // Apply post-Frame-#0 window hints, reportFullyDrawn, and ARCore availability warmup
-        // after initial composition commits to prevent SurfaceSyncGroup(wmsSync-VRI) stalls on Pixel.
-        window.decorView.post {
-            if (!isFinishing && !isDestroyed) {
-                runCatching { reportFullyDrawn() }
-                applyWideColorGamutIfSupported()
-                enforceHighDisplayRefreshRate(viewModel.effectiveTargetFps.value.toFloat())
-                viewModel.warmUpArCoreAvailability()
             }
         }
     }
 
     private lateinit var viewModel: MeasureViewModel
 
-    private fun applyWideColorGamutIfSupported() {
-        val isWide = runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                this.display?.isWideColorGamut == true
-            } else {
-                @Suppress("DEPRECATION")
-                windowManager.defaultDisplay?.isWideColorGamut == true
-            }
-        }.getOrDefault(false)
-        if (isWide && window.colorMode != android.content.pm.ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT) {
-            runCatching {
-                window.colorMode = android.content.pm.ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
-            }
-        }
-    }
-
     /**
      * Aligns Pixel LTPO Smooth Display refresh rate seamlessly via preferredRefreshRate
-     * instead of forcing preferredDisplayModeId transitions that stall SurfaceSyncGroup.
+     * once AR measurement is active without interfering with initial SurfaceSyncGroup #0.
      */
     fun enforceHighDisplayRefreshRate(targetHz: Float = 120.0f) {
+        if (!hasCommittedFirstFrame) return
         try {
             val desired = targetHz.coerceIn(30.0f, 120.0f)
             val lp = window.attributes
@@ -120,10 +125,11 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         if (::viewModel.isInitialized) {
             viewModel.onResume()
-            window.decorView.post {
-                if (!isFinishing && !isDestroyed) {
-                    enforceHighDisplayRefreshRate(viewModel.effectiveTargetFps.value.toFloat())
-                    viewModel.pixelPerformanceMonitor.applySustainedPerformanceMode(window, true)
+            if (hasCommittedFirstFrame) {
+                window.decorView.post {
+                    if (!isFinishing && !isDestroyed) {
+                        viewModel.pixelPerformanceMonitor.applySustainedPerformanceModeAsync(window, true)
+                    }
                 }
             }
         }
@@ -132,14 +138,14 @@ class MainActivity : ComponentActivity() {
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
         if (::viewModel.isInitialized) {
-            viewModel.syncWithSystemLocale()
+            viewModel.syncWithSystemLocaleAsync()
         }
     }
 
     override fun onPause() {
         super.onPause()
         if (::viewModel.isInitialized) {
-            viewModel.pixelPerformanceMonitor.applySustainedPerformanceMode(window, false)
+            viewModel.pixelPerformanceMonitor.applySustainedPerformanceModeAsync(window, false)
             viewModel.onPause()
         }
     }

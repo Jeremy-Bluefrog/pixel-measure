@@ -1093,3 +1093,104 @@ object AreaAiVertexProcessor {
 
     private fun hypot(a: Double, b: Double): Double = sqrt(a * a + b * b)
 }
+
+internal data class PlaneBasis3D(
+    val origin: Point3D,
+    val ux: Double, val uy: Double, val uz: Double,
+    val nx: Double, val ny: Double, val nz: Double,
+    val wx: Double, val wy: Double, val wz: Double
+) {
+    fun toLocal(p: Point3D): Triple<Double, Double, Double> {
+        val dx = p.x - origin.x
+        val dy = p.y - origin.y
+        val dz = p.z - origin.z
+        return Triple(
+            dx * ux + dy * uy + dz * uz,
+            dx * nx + dy * ny + dz * nz,
+            dx * wx + dy * wy + dz * wz
+        )
+    }
+
+    fun toWorld(u: Double, h: Double, w: Double): Point3D {
+        return Point3D(
+            x = origin.x + u * ux + h * nx + w * wx,
+            y = origin.y + u * uy + h * ny + w * wy,
+            z = origin.z + u * uz + h * nz + w * wz,
+            isArPrecision = true
+        )
+    }
+}
+
+internal fun buildRightHandedBasis(plane: Plane3D): PlaneBasis3D {
+    val nLen = sqrt(plane.nx * plane.nx + plane.ny * plane.ny + plane.nz * plane.nz).coerceAtLeast(1e-9)
+    val nx = plane.nx / nLen
+    val ny = plane.ny / nLen
+    val nz = plane.nz / nLen
+
+    val (refX, refY, refZ) = if (abs(nx) < 0.9) Triple(1.0, 0.0, 0.0) else Triple(0.0, 0.0, 1.0)
+    val dot = refX * nx + refY * ny + refZ * nz
+    var ux = refX - dot * nx
+    var uy = refY - dot * ny
+    var uz = refZ - dot * nz
+    val uLen = sqrt(ux * ux + uy * uy + uz * uz).coerceAtLeast(1e-9)
+    ux /= uLen; uy /= uLen; uz /= uLen
+
+    // Right-handed basis (U, N, W) where W = U x N
+    val wx = uy * nz - uz * ny
+    val wy = uz * nx - ux * nz
+    val wz = ux * ny - uy * nx
+
+    return PlaneBasis3D(
+        origin = Point3D(plane.px, plane.py, plane.pz, isArPrecision = true),
+        ux = ux, uy = uy, uz = uz,
+        nx = nx, ny = ny, nz = nz,
+        wx = wx, wy = wy, wz = wz
+    )
+}
+
+object CameraRayHelper {
+    fun pixelToWorldRay(
+        px: Double,
+        py: Double,
+        viewMatrix: FloatArray,
+        projectionMatrix: FloatArray,
+        imageWidth: Int,
+        imageHeight: Int
+    ): Pair<Point3D, Point3D>? {
+        if (!ArMath.isMatrixValid(viewMatrix) || !ArMath.isMatrixValid(projectionMatrix) ||
+            imageWidth <= 0 || imageHeight <= 0
+        ) {
+            return null
+        }
+
+        val camX = -(viewMatrix[0] * viewMatrix[12] + viewMatrix[1] * viewMatrix[13] + viewMatrix[2] * viewMatrix[14]).toDouble()
+        val camY = -(viewMatrix[4] * viewMatrix[12] + viewMatrix[5] * viewMatrix[13] + viewMatrix[6] * viewMatrix[14]).toDouble()
+        val camZ = -(viewMatrix[8] * viewMatrix[12] + viewMatrix[9] * viewMatrix[13] + viewMatrix[10] * viewMatrix[14]).toDouble()
+
+        val ndcX = (2.0 * px / imageWidth) - 1.0
+        val ndcY = if (projectionMatrix[5] < 0f) {
+            (2.0 * py / imageHeight) - 1.0
+        } else {
+            1.0 - (2.0 * py / imageHeight)
+        }
+
+        val projX = projectionMatrix[0].toDouble()
+        val projY = abs(projectionMatrix[5].toDouble())
+        if (abs(projX) < 1e-6 || projY < 1e-6) return null
+
+        val vx = ndcX / projX
+        val vy = ndcY / projY
+        val vz = -1.0
+
+        val dx = viewMatrix[0] * vx + viewMatrix[1] * vy + viewMatrix[2] * vz
+        val dy = viewMatrix[4] * vx + viewMatrix[5] * vy + viewMatrix[6] * vz
+        val dz = viewMatrix[8] * vx + viewMatrix[9] * vy + viewMatrix[10] * vz
+        val len = sqrt(dx * dx + dy * dy + dz * dz)
+        if (!len.isFinite() || len < 1e-9) return null
+
+        return Pair(
+            Point3D(camX, camY, camZ),
+            Point3D(dx / len, dy / len, dz / len)
+        )
+    }
+}

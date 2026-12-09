@@ -18,11 +18,9 @@ import android.provider.MediaStore
 import android.view.PixelCopy
 import android.view.TextureView
 import android.view.View
-import android.view.Window
 import androidx.core.content.FileProvider
 import com.example.data.model.MeasureRecord
 import com.example.ui.theme.loadRoundedNativeTypeface
-import com.example.ui.viewmodel.Point3D
 import com.example.ui.viewmodel.deserializePoints
 import java.io.File
 import java.io.FileOutputStream
@@ -613,7 +611,6 @@ object ShareUtility {
                 val cm = record.value * 100.0
                 "${String.format(Locale.US, "%.2f", cm)} cm (${String.format(Locale.US, "%.1f", cm * 10.0)} mm)"
             }
-            "LEVEL" -> TranslationManager.formatString("share_level_tilt_fmt", langCode, record.value)
             "AREA" -> formatAreaValueForUnit(record.value, record.unit)
             "VOLUME" -> formatVolumeValueForUnit(record.value, record.unit)
             "ANGLE" -> "${Math.round(record.value)}°"
@@ -630,7 +627,6 @@ object ShareUtility {
             "CIRCLE" -> "share_mode_circle"
             "ANGLE" -> "share_mode_angle"
             "RULER" -> "share_mode_ruler"
-            "LEVEL" -> "share_mode_level"
             else -> "share_mode_other"
         }
         return TranslationManager.getString(key, langCode)
@@ -771,7 +767,6 @@ object ShareUtility {
         }
         val formattedVal = when (record.type) {
             "RULER" -> String.format(Locale.US, "%.2f cm", record.value * 100.0)
-            "LEVEL" -> String.format(Locale.US, "%.1f°", record.value)
             "AREA" -> formatAreaValueForUnit(record.value, record.unit)
             "VOLUME" -> formatVolumeValueForUnit(record.value, record.unit)
             "ANGLE" -> "${Math.round(record.value)}°"

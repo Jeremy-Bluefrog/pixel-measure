@@ -20,7 +20,6 @@ import kotlinx.serialization.json.Json
 import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.Response
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -41,7 +40,7 @@ class AiModelRepository(
     private val modelsRootDir: File,
     private val currentAppVersionCode: Int,
     private val availableBytesProvider: () -> Long,
-    private val callFactory: Call.Factory = defaultOkHttpClient(),
+    callFactory: Call.Factory? = null,
     initialManifestUrl: String = DEFAULT_MANIFEST_URL,
     private val allowCleartextForTests: Boolean = false,
     private val retryBackoffMs: LongArray = DEFAULT_RETRY_BACKOFF_MS,
@@ -50,6 +49,9 @@ class AiModelRepository(
     private val clockMs: () -> Long = { System.currentTimeMillis() },
     private val autoLoadInInit: Boolean = true
 ) {
+    private val resolvedCallFactory: Call.Factory by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        callFactory ?: defaultOkHttpClient()
+    }
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -152,7 +154,7 @@ class AiModelRepository(
         for (attempt in 1..maxAttempts) {
             currentCoroutineContext().ensureActive()
             try {
-                val call = callFactory.newCall(request)
+                val call = resolvedCallFactory.newCall(request)
                 call.execute().use { response ->
                     if (!response.isSuccessful) {
                         throw IOException("HTTP ${response.code} fetching manifest")
@@ -456,7 +458,7 @@ class AiModelRepository(
         if (resumeFromByte > 0L) {
             reqBuilder.header("Range", "bytes=$resumeFromByte-")
         }
-        val call = callFactory.newCall(reqBuilder.build())
+        val call = resolvedCallFactory.newCall(reqBuilder.build())
         activeCalls[entry.modelId] = call
 
         call.execute().use { response ->
@@ -885,7 +887,7 @@ class AiModelRepository(
         fun create(
             context: Context,
             manifestUrl: String = DEFAULT_MANIFEST_URL,
-            callFactory: Call.Factory = defaultOkHttpClient()
+            callFactory: Call.Factory? = null
         ): AiModelRepository {
             val modelsDir = File(context.filesDir, "ai_models")
             return AiModelRepository(

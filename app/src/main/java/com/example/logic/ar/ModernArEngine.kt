@@ -95,6 +95,10 @@ class ModernArEngine(private val context: Context) {
         private set
 
     private val arSessionLock = Any()
+    private val lifecycleEpoch = java.util.concurrent.atomic.AtomicLong(0L)
+    private val arLifecycleExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "ModernArLifecycle").apply { isDaemon = true }
+    }
 
     val sharedCamera: SharedCamera?
         get() = try {
@@ -1035,31 +1039,57 @@ class ModernArEngine(private val context: Context) {
     }
 
     fun pause() {
+        lifecycleEpoch.incrementAndGet()
+        isSessionResumed = false
+        _isSessionResumedFlow.value = false
+        isTorchActive = false
+        resetTransientMotionState()
         synchronized(arSessionLock) {
-            isSessionResumed = false
-            _isSessionResumedFlow.value = false
-            isTorchActive = false
-            resetTransientMotionState()
-            if (!hasNativeSessionResumed) return
-            hasNativeSessionResumed = false
-            val curSession = session ?: return
-            try {
-                if (isExposeHardwareBufferActive) {
-                    curSession.pause()
-                } else {
-                    synchronized(glContextLock) {
-                        makeGlContextCurrent()
-                        try {
-                            curSession.pause()
-                        } finally {
-                            detachGlContext()
-                        }
+            pauseNativeLocked()
+        }
+    }
+
+    /**
+     * Immediately stops frame updates lock-free and dispatches native Session.pause()
+     * onto a dedicated background lifecycle executor so Main Thread onPause() never ANRs
+     * if ARCore Session.update() is mid-call on the render thread.
+     */
+    fun pauseAsync() {
+        val gen = lifecycleEpoch.incrementAndGet()
+        isSessionResumed = false
+        _isSessionResumedFlow.value = false
+        isTorchActive = false
+        resetTransientMotionState()
+        arLifecycleExecutor.execute {
+            synchronized(arSessionLock) {
+                if (lifecycleEpoch.get() != gen) {
+                    return@execute
+                }
+                pauseNativeLocked()
+            }
+        }
+    }
+
+    private fun pauseNativeLocked() {
+        if (!hasNativeSessionResumed) return
+        hasNativeSessionResumed = false
+        val curSession = session ?: return
+        try {
+            if (isExposeHardwareBufferActive) {
+                curSession.pause()
+            } else {
+                synchronized(glContextLock) {
+                    makeGlContextCurrent()
+                    try {
+                        curSession.pause()
+                    } finally {
+                        detachGlContext()
                     }
                 }
-                Log.i("ModernArEngine", "ARCore session paused.")
-            } catch (e: Throwable) {
-                Log.w("ModernArEngine", "Failed to pause ARCore session: ${e.message}")
             }
+            Log.i("ModernArEngine", "ARCore session paused.")
+        } catch (e: Throwable) {
+            Log.w("ModernArEngine", "Failed to pause ARCore session: ${e.message}")
         }
     }
 
@@ -1078,6 +1108,7 @@ class ModernArEngine(private val context: Context) {
         sharedCaptureCallback: CameraCaptureSession.CaptureCallback? = null,
         sharedCaptureHandler: Handler? = null
     ) {
+        lifecycleEpoch.incrementAndGet()
         synchronized(arSessionLock) {
             val curSession = session ?: return
             if (isSessionResumed && hasNativeSessionResumed) return
@@ -1172,9 +1203,10 @@ class ModernArEngine(private val context: Context) {
     }
 
     fun destroy() {
+        lifecycleEpoch.incrementAndGet()
+        isSessionResumed = false
+        _isSessionResumedFlow.value = false
         synchronized(arSessionLock) {
-            isSessionResumed = false
-            _isSessionResumedFlow.value = false
             if (hasNativeSessionResumed) {
                 hasNativeSessionResumed = false
                 try {

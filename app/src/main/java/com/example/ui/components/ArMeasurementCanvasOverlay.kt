@@ -18,15 +18,22 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.logic.TranslationManager
 import com.example.logic.ar.ArMath
-import com.example.logic.ar.buildRightHandedBasis
 import com.example.ui.i18n.LocalAppLanguage
 import com.example.ui.i18n.tr
+import com.example.ui.theme.PrecisionAmber
+import com.example.ui.theme.PrecisionBrightLime
+import com.example.ui.theme.PrecisionCoralLight
+import com.example.ui.theme.PrecisionElectricBlue
+import com.example.ui.theme.PrecisionGoldLight
+import com.example.ui.theme.PrecisionLime
+import com.example.ui.theme.PrecisionPixelBlue
+import com.example.ui.theme.PrecisionRose
 import com.example.ui.theme.loadRoundedNativeTypeface
 import com.example.ui.viewmodel.MeasureViewModel
 import com.example.ui.viewmodel.Point3D
 import kotlin.math.*
 
-// Pre-allocated static dash arrays, quantized PathEffect lookup tables, and box edges to eliminate per-frame GC allocations
+// Pre-allocated static dash arrays and quantized PathEffect lookup tables to eliminate per-frame GC allocations
 private val DASH_10_6 = floatArrayOf(10f, 6f)
 private val DASH_10_8 = floatArrayOf(10f, 8f)
 private val DASH_14_10 = floatArrayOf(14f, 10f)
@@ -48,9 +55,6 @@ private fun getDash14_10(phase: Float): PathEffect {
     val p = ((phase % 24f) + 24f) % 24f
     return DASH_14_10_CACHE[((p * 2f).toInt()).coerceIn(0, 47)]
 }
-
-private val BOX_EDGE_A = intArrayOf(0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3)
-private val BOX_EDGE_B = intArrayOf(1, 2, 3, 0, 5, 6, 7, 4, 4, 5, 6, 7)
 
 /**
  * 繪製專業 AR 空間測量準心 (Professional Multi-Style AR HUD Targeting Reticle)
@@ -300,6 +304,7 @@ fun ArMeasurementCanvasOverlay(
     val liveTargetScreenPosState = viewModel.liveTargetScreenPos.collectAsStateWithLifecycle()
     val liveDistanceMetersState = viewModel.liveDistanceMeters.collectAsStateWithLifecycle()
     val isSnappedState = viewModel.isSnapped.collectAsStateWithLifecycle()
+    val isVerticalGuideSnappedState = viewModel.isVerticalGuideSnapped.collectAsStateWithLifecycle()
     val isImageEdgeSnappedState = viewModel.isImageEdgeSnapped.collectAsStateWithLifecycle()
     val multiSampleProgressState = viewModel.multiSampleProgress.collectAsStateWithLifecycle()
     val isMultiSampleLockedState = viewModel.isMultiSampleLocked.collectAsStateWithLifecycle()
@@ -307,8 +312,6 @@ fun ArMeasurementCanvasOverlay(
     val liveSurfaceNormalState = viewModel.liveSurfaceNormal.collectAsStateWithLifecycle()
     val isSurfaceNormalLockedState = viewModel.isSurfaceNormalLocked.collectAsStateWithLifecycle()
     val surfaceQualityState = viewModel.surfaceQuality.collectAsStateWithLifecycle()
-    val surroundVolumeStateObj = viewModel.surroundVolumeState.collectAsStateWithLifecycle()
-    val surroundVolumeResultState = viewModel.surroundVolumeResult.collectAsStateWithLifecycle()
 
     // Low-frequency configuration states
     val isHorizontallyMirrored by viewModel.isHorizontallyMirrored.collectAsStateWithLifecycle()
@@ -323,19 +326,19 @@ fun ArMeasurementCanvasOverlay(
 
     val colorPrimary = remember(arAccentPalette, themePrimary) {
         when (arAccentPalette) {
-            "PIXEL_BLUE" -> Color(0xFF4C8DF6)
-            "NEON_LIME" -> Color(0xFF22C55E)
-            "AMBER_GOLD" -> Color(0xFFF59E0B)
-            "CORAL_ROSE" -> Color(0xFFF43F5E)
+            "PIXEL_BLUE" -> PrecisionPixelBlue
+            "NEON_LIME" -> PrecisionLime
+            "AMBER_GOLD" -> PrecisionAmber
+            "CORAL_ROSE" -> PrecisionRose
             else -> themePrimary
         }
     }
     val colorTertiary = remember(arAccentPalette, themeTertiary) {
         when (arAccentPalette) {
-            "PIXEL_BLUE" -> Color(0xFF38BDF8)
-            "NEON_LIME" -> Color(0xFFA3E635)
-            "AMBER_GOLD" -> Color(0xFFFDE047)
-            "CORAL_ROSE" -> Color(0xFFFB7185)
+            "PIXEL_BLUE" -> PrecisionElectricBlue
+            "NEON_LIME" -> PrecisionBrightLime
+            "AMBER_GOLD" -> PrecisionGoldLight
+            "CORAL_ROSE" -> PrecisionCoralLight
             else -> themeTertiary
         }
     }
@@ -394,25 +397,9 @@ fun ArMeasurementCanvasOverlay(
     val tempProjHolder2 = remember { FloatArray(2) }
     val reticleHolderProj = remember { ScreenPoint() }
     val validPtsBuffer = remember { Array(128) { ScreenPoint() } }
-    val box3dX = remember { DoubleArray(8) }
-    val box3dY = remember { DoubleArray(8) }
-    val box3dZ = remember { DoubleArray(8) }
-    val box2dX = remember { FloatArray(8) }
-    val box2dY = remember { FloatArray(8) }
-    val box2dValid = remember { BooleanArray(8) }
     val cachedAngleFmt = remember {
         object {
             var lastAngle = Double.NaN
-            var text = ""
-        }
-    }
-    val cachedVolFmt = remember {
-        object {
-            var lastVol = Double.NaN
-            var lastLen = Double.NaN
-            var lastDepth = Double.NaN
-            var lastHeight = Double.NaN
-            var lastLang = ""
             var text = ""
         }
     }
@@ -455,6 +442,7 @@ fun ArMeasurementCanvasOverlay(
         val liveTargetScreenPos = liveTargetScreenPosState.value
         val liveDistanceMeters = liveDistanceMetersState.value
         val isSnapped = isSnappedState.value
+        val isVerticalGuideSnapped = isVerticalGuideSnappedState.value
         val isImageEdgeSnapped = isImageEdgeSnappedState.value
         val multiSampleProgress = multiSampleProgressState.value
         val isMultiSampleLocked = isMultiSampleLockedState.value
@@ -616,8 +604,7 @@ fun ArMeasurementCanvasOverlay(
         val isHeightMode = subMode == 2 || (subMode == 0 && autoDetectedType == "HEIGHT")
         val isAngleMode = subMode == 5 || (subMode == 0 && autoDetectedType == "ANGLE")
         val isCircleMode = subMode == 4 || (subMode == 0 && autoDetectedType == "CIRCLE")
-        val isBoxMode = subMode == 3 || (subMode == 0 && autoDetectedType == "VOLUME")
-        val isDistanceMode = !isAreaMode && !isHeightMode && !isAngleMode && !isCircleMode && !isBoxMode
+        val isDistanceMode = !isAreaMode && !isHeightMode && !isAngleMode && !isCircleMode
 
         val effectiveLineThickness = lineThickness.coerceIn(1.5f, 8.0f)
 
@@ -1191,323 +1178,6 @@ fun ArMeasurementCanvasOverlay(
         }
 
         // -------------------------------------------------------------
-        // 5. 3D BOX / SURROUND MESH VOLUME MODE (SubMode 3 — Zero Heap Allocation)
-        // -------------------------------------------------------------
-        val surroundState = surroundVolumeStateObj.value
-        val surroundAnchor = surroundState.centerAnchor
-        if (isBoxMode && surroundAnchor != null) {
-            val planeForRing = surroundState.supportingPlane ?: com.example.logic.ar.Plane3D(
-                px = surroundAnchor.x,
-                py = surroundAnchor.y,
-                pz = surroundAnchor.z,
-                nx = 0.0,
-                ny = 1.0,
-                nz = 0.0
-            )
-            val basis = buildRightHandedBasis(planeForRing)
-            val ringRadiusMeters = 0.24
-            val subSteps = 3
-            val ringStrokePx = (effectiveLineThickness * 0.85f).dp.toPx()
-
-            val hOffset = 0.002
-            val baseX = basis.origin.x + hOffset * basis.nx
-            val baseY = basis.origin.y + hOffset * basis.ny
-            val baseZ = basis.origin.z + hOffset * basis.nz
-
-            for (sector in 0 until 8) {
-                val isCovered = sector in surroundState.coveredSectors
-                val segColor = if (isCovered) {
-                    colorTertiary.copy(alpha = 0.88f)
-                } else {
-                    colorPrimary.copy(alpha = 0.28f)
-                }
-                val startDeg = sector * 45.0
-                val stepDeg = 45.0 / subSteps
-                for (s in 0 until subSteps) {
-                    val a0 = Math.toRadians(startDeg + s * stepDeg)
-                    val a1 = Math.toRadians(startDeg + (s + 1) * stepDeg)
-                    val u0 = cos(a0) * ringRadiusMeters
-                    val w0 = sin(a0) * ringRadiusMeters
-                    val u1 = cos(a1) * ringRadiusMeters
-                    val w1 = sin(a1) * ringRadiusMeters
-                    val ok0 = ArMath.projectCoordsToScreen(
-                        baseX + u0 * basis.ux + w0 * basis.wx,
-                        baseY + u0 * basis.uy + w0 * basis.wy,
-                        baseZ + u0 * basis.uz + w0 * basis.wz,
-                        viewMatrix, projectionMatrix, screenW, screenH, tempProjHolder, isHorizontallyMirrored
-                    )
-                    val x0 = tempProjHolder[0]
-                    val y0 = tempProjHolder[1]
-                    val ok1 = ArMath.projectCoordsToScreen(
-                        baseX + u1 * basis.ux + w1 * basis.wx,
-                        baseY + u1 * basis.uy + w1 * basis.wy,
-                        baseZ + u1 * basis.uz + w1 * basis.wz,
-                        viewMatrix, projectionMatrix, screenW, screenH, tempProjHolder2, isHorizontallyMirrored
-                    )
-                    val x1 = tempProjHolder2[0]
-                    val y1 = tempProjHolder2[1]
-                    if (ok0 && ok1) {
-                        drawLine(
-                            color = segColor,
-                            start = Offset(x0, y0),
-                            end = Offset(x1, y1),
-                            strokeWidth = if (isCovered) ringStrokePx * 1.25f else ringStrokePx * 0.75f,
-                            cap = StrokeCap.Round
-                        )
-                    }
-                }
-            }
-
-            if (ArMath.projectCoordsToScreen(
-                    surroundAnchor.x, surroundAnchor.y, surroundAnchor.z,
-                    viewMatrix, projectionMatrix, screenW, screenH, tempProjHolder, isHorizontallyMirrored
-                )
-            ) {
-                val ax = tempProjHolder[0]
-                val ay = tempProjHolder[1]
-                drawCircle(
-                    color = colorTertiary.copy(alpha = 0.30f),
-                    center = Offset(ax, ay),
-                    radius = 16.dp.toPx() * reticlePulseScale.value.coerceIn(0.9f, 1.2f)
-                )
-                drawCircle(
-                    color = colorTertiary,
-                    center = Offset(ax, ay),
-                    radius = 7.dp.toPx(),
-                    style = Stroke(width = 2.5.dp.toPx())
-                )
-                drawCircle(
-                    color = Color.White,
-                    center = Offset(ax, ay),
-                    radius = 3.5.dp.toPx()
-                )
-            }
-        }
-
-        val surroundVolRes = surroundVolumeResultState.value
-        if (isBoxMode && surroundVolRes != null && surroundVolRes.success && surroundVolRes.wireframeCorners.size == 8) {
-            val corners = surroundVolRes.wireframeCorners
-            var validSumX = 0f
-            var validSumY = 0f
-            var validCount = 0
-            for (v in 0 until 8) {
-                val c = corners[v]
-                box3dX[v] = c.x
-                box3dY[v] = c.y
-                box3dZ[v] = c.z
-                val ok = ArMath.projectCoordsToScreen(
-                    c.x, c.y, c.z,
-                    viewMatrix, projectionMatrix, screenW, screenH, tempProjHolder, isHorizontallyMirrored
-                )
-                box2dValid[v] = ok
-                if (ok) {
-                    box2dX[v] = tempProjHolder[0]
-                    box2dY[v] = tempProjHolder[1]
-                    validSumX += box2dX[v]
-                    validSumY += box2dY[v]
-                    validCount++
-                }
-            }
-
-            // Sampled mesh surface wireframe for watertight surround voxel reconstruction
-            val tris = surroundVolRes.triangles
-            if (tris.isNotEmpty()) {
-                val stride = (tris.size / 64).coerceAtLeast(1)
-                val meshColor = colorPrimary.copy(alpha = 0.42f)
-                val meshStrokePx = (effectiveLineThickness * 0.55f).dp.toPx()
-                var ti = 0
-                while (ti < tris.size) {
-                    val tri = tris[ti]
-                    val ok0 = ArMath.projectCoordsToScreen(tri.v0.x, tri.v0.y, tri.v0.z, viewMatrix, projectionMatrix, screenW, screenH, tempProjHolder, isHorizontallyMirrored)
-                    val x0 = tempProjHolder[0]
-                    val y0 = tempProjHolder[1]
-                    val ok1 = ArMath.projectCoordsToScreen(tri.v1.x, tri.v1.y, tri.v1.z, viewMatrix, projectionMatrix, screenW, screenH, tempProjHolder, isHorizontallyMirrored)
-                    val x1 = tempProjHolder[0]
-                    val y1 = tempProjHolder[1]
-                    val ok2 = ArMath.projectCoordsToScreen(tri.v2.x, tri.v2.y, tri.v2.z, viewMatrix, projectionMatrix, screenW, screenH, tempProjHolder, isHorizontallyMirrored)
-                    val x2 = tempProjHolder[0]
-                    val y2 = tempProjHolder[1]
-                    if (ok0 && ok1) drawLine(meshColor, Offset(x0, y0), Offset(x1, y1), meshStrokePx)
-                    if (ok1 && ok2) drawLine(meshColor, Offset(x1, y1), Offset(x2, y2), meshStrokePx)
-                    if (ok2 && ok0) drawLine(meshColor, Offset(x2, y2), Offset(x0, y0), meshStrokePx)
-                    ti += stride
-                }
-            }
-
-            val boxStrokePx = effectiveLineThickness.dp.toPx()
-            val boxDashEffect = getDash10_8(currentDashPhase)
-            for (e in 0 until 12) {
-                val a = BOX_EDGE_A[e]
-                val b = BOX_EDGE_B[e]
-                if (box2dValid[a] && box2dValid[b]) {
-                    drawLine(
-                        color = colorTertiary,
-                        start = Offset(box2dX[a], box2dY[a]),
-                        end = Offset(box2dX[b], box2dY[b]),
-                        strokeWidth = boxStrokePx,
-                        pathEffect = boxDashEffect
-                    )
-                }
-            }
-
-            val center2D = if (validCount > 0) {
-                Offset(validSumX / validCount, validSumY / validCount)
-            } else screenCenter
-
-            val volumeM3 = surroundVolRes.volumeCubicMeters
-            val lenX = surroundVolRes.lengthMeters
-            val depthZ = surroundVolRes.widthMeters
-            val heightY = surroundVolRes.heightMeters
-            val volText = if (
-                volumeM3 == cachedVolFmt.lastVol &&
-                lenX == cachedVolFmt.lastLen &&
-                depthZ == cachedVolFmt.lastDepth &&
-                heightY == cachedVolFmt.lastHeight &&
-                currentLang == cachedVolFmt.lastLang
-            ) {
-                cachedVolFmt.text
-            } else {
-                cachedVolFmt.lastVol = volumeM3
-                cachedVolFmt.lastLen = lenX
-                cachedVolFmt.lastDepth = depthZ
-                cachedVolFmt.lastHeight = heightY
-                cachedVolFmt.lastLang = currentLang
-                TranslationManager.formatString(
-                    "canvas_volume_fmt",
-                    currentLang,
-                    "%.3f".format(java.util.Locale.US, volumeM3),
-                    "%.2f".format(java.util.Locale.US, lenX),
-                    "%.2f".format(java.util.Locale.US, depthZ),
-                    "%.2f".format(java.util.Locale.US, heightY)
-                ).also { cachedVolFmt.text = it }
-            }
-
-            drawContext.canvas.nativeCanvas.apply {
-                val textWidth = badgeTextPaint.measureText(volText)
-                val textHeight = badgeTextPaint.textSize
-                val padH = 30f
-                val padV = 16f
-                val left = center2D.x - textWidth / 2f - padH
-                val top = center2D.y - textHeight / 2f - padV
-                val right = center2D.x + textWidth / 2f + padH
-                val bottom = center2D.y + textHeight / 2f + padV
-                val radius = 34f
-
-                badgeBgPaint.color = tertiaryBadgeBgArgb
-                drawRoundRect(left, top, right, bottom, radius, radius, badgeBgPaint)
-                badgeBorderPaint.color = tertiaryBadgeBorderArgb
-                drawRoundRect(left, top, right, bottom, radius, radius, badgeBorderPaint)
-                badgeTextPaint.color = onTertiaryArgb
-                drawText(volText, center2D.x, center2D.y + textHeight * 0.35f, badgeTextPaint)
-            }
-        } else if (isBoxMode && pointsSnapshot.isNotEmpty()) {
-            val p0 = pointsSnapshot[0]
-            val pTarget = if (pointsSnapshot.size >= 2) pointsSnapshot[1] else (liveTargetPoint ?: p0)
-
-            val minX = min(p0.x, pTarget.x)
-            val maxX = max(p0.x, pTarget.x)
-            val minY = min(p0.y, pTarget.y)
-            val maxY = max(p0.y, pTarget.y)
-            val minZ = min(p0.z, pTarget.z)
-            val maxZ = max(p0.z, pTarget.z)
-
-            val lenX = abs(maxX - minX).coerceAtLeast(0.01)
-            val heightY = abs(maxY - minY).coerceAtLeast(0.01)
-            val depthZ = abs(maxZ - minZ).coerceAtLeast(0.01)
-            val volumeM3 = lenX * heightY * depthZ
-
-            box3dX[0] = minX; box3dY[0] = minY; box3dZ[0] = minZ
-            box3dX[1] = maxX; box3dY[1] = minY; box3dZ[1] = minZ
-            box3dX[2] = maxX; box3dY[2] = minY; box3dZ[2] = maxZ
-            box3dX[3] = minX; box3dY[3] = minY; box3dZ[3] = maxZ
-            box3dX[4] = minX; box3dY[4] = maxY; box3dZ[4] = minZ
-            box3dX[5] = maxX; box3dY[5] = maxY; box3dZ[5] = minZ
-            box3dX[6] = maxX; box3dY[6] = maxY; box3dZ[6] = maxZ
-            box3dX[7] = minX; box3dY[7] = maxY; box3dZ[7] = maxZ
-
-            var validSumX = 0f
-            var validSumY = 0f
-            var validCount = 0
-            for (v in 0 until 8) {
-                val ok = ArMath.projectCoordsToScreen(
-                    box3dX[v], box3dY[v], box3dZ[v],
-                    viewMatrix, projectionMatrix, screenW, screenH, tempProjHolder, isHorizontallyMirrored
-                )
-                box2dValid[v] = ok
-                if (ok) {
-                    box2dX[v] = tempProjHolder[0]
-                    box2dY[v] = tempProjHolder[1]
-                    validSumX += box2dX[v]
-                    validSumY += box2dY[v]
-                    validCount++
-                }
-            }
-
-            val boxStrokePx = effectiveLineThickness.dp.toPx()
-            val boxDashEffect = getDash10_8(currentDashPhase)
-            for (e in 0 until 12) {
-                val a = BOX_EDGE_A[e]
-                val b = BOX_EDGE_B[e]
-                if (box2dValid[a] && box2dValid[b]) {
-                    drawLine(
-                        color = colorTertiary,
-                        start = Offset(box2dX[a], box2dY[a]),
-                        end = Offset(box2dX[b], box2dY[b]),
-                        strokeWidth = boxStrokePx,
-                        pathEffect = boxDashEffect
-                    )
-                }
-            }
-
-            val center2D = if (validCount > 0) {
-                Offset(validSumX / validCount, validSumY / validCount)
-            } else screenCenter
-
-            val volText = if (
-                volumeM3 == cachedVolFmt.lastVol &&
-                lenX == cachedVolFmt.lastLen &&
-                depthZ == cachedVolFmt.lastDepth &&
-                heightY == cachedVolFmt.lastHeight &&
-                currentLang == cachedVolFmt.lastLang
-            ) {
-                cachedVolFmt.text
-            } else {
-                cachedVolFmt.lastVol = volumeM3
-                cachedVolFmt.lastLen = lenX
-                cachedVolFmt.lastDepth = depthZ
-                cachedVolFmt.lastHeight = heightY
-                cachedVolFmt.lastLang = currentLang
-                TranslationManager.formatString(
-                    "canvas_volume_fmt",
-                    currentLang,
-                    "%.3f".format(java.util.Locale.US, volumeM3),
-                    "%.2f".format(java.util.Locale.US, lenX),
-                    "%.2f".format(java.util.Locale.US, depthZ),
-                    "%.2f".format(java.util.Locale.US, heightY)
-                ).also { cachedVolFmt.text = it }
-            }
-
-            drawContext.canvas.nativeCanvas.apply {
-                val textWidth = badgeTextPaint.measureText(volText)
-                val textHeight = badgeTextPaint.textSize
-                val padH = 30f
-                val padV = 16f
-                val left = center2D.x - textWidth / 2f - padH
-                val top = center2D.y - textHeight / 2f - padV
-                val right = center2D.x + textWidth / 2f + padH
-                val bottom = center2D.y + textHeight / 2f + padV
-                val radius = 34f
-
-                badgeBgPaint.color = tertiaryBadgeBgArgb
-                drawRoundRect(left, top, right, bottom, radius, radius, badgeBgPaint)
-                badgeBorderPaint.color = tertiaryBadgeBorderArgb
-                drawRoundRect(left, top, right, bottom, radius, radius, badgeBorderPaint)
-                badgeTextPaint.color = onTertiaryArgb
-                drawText(volText, center2D.x, center2D.y + textHeight * 0.35f, badgeTextPaint)
-            }
-        }
-
-        // -------------------------------------------------------------
         // 6. 3D SPATIAL GROUND GRID OVERLAY (PERSPECTIVE_GRID / DOT_MATRIX)
         // -------------------------------------------------------------
         if (gridOverlayStyle == "PERSPECTIVE_GRID" && hasValidMatrices) {
@@ -1569,18 +1239,94 @@ fun ArMeasurementCanvasOverlay(
         }
 
         // -------------------------------------------------------------
-        // 7. ACTIVE DYNAMIC VIRTUAL LINE & RUBBER-BAND PREVIEW
+        // 7. ACTIVE DYNAMIC VIRTUAL LINE & VERTICAL GROUND PLUMB GUIDE
         // -------------------------------------------------------------
+        val isWaitingForLineEndInMergedMode = subMode == 0 && pointsSnapshot.size % 2 == 1
         val isActivelyDrawingLine = when {
             isAreaMode -> if (subMode == 0 && projectedPoints.size >= 3) false else projectedPoints.isNotEmpty()
             isAngleMode -> projectedPoints.size == 1 || projectedPoints.size == 2
-            isHeightMode -> projectedPoints.size == 1
+            isHeightMode -> pointsSnapshot.size % 2 == 1
             isCircleMode -> projectedPoints.size == 1
-            isBoxMode -> projectedPoints.size == 1
             else -> projectedPoints.size % 2 == 1
         }
 
-        if (isActivelyDrawingLine && projectedPoints.isNotEmpty() && !isCircleMode && !isBoxMode) {
+        // In merged Smart mode, placing P1 immediately projects a vertical ground plumb dashed axis
+        // passing through (P1.x, _, P1.z) perpendicular to the floor, alongside the dynamic floor line.
+        if (isWaitingForLineEndInMergedMode && hasValidMatrices && pointsSnapshot.isNotEmpty()) {
+            val anchor3D = pointsSnapshot.last()
+            val anchorProj = projectedPoints.getOrNull(projectedPoints.size - 1)
+            val target3D = liveTargetPoint ?: anchor3D
+            val minPlumbY = min(anchor3D.y - 0.35, target3D.y - 0.25)
+            val maxPlumbY = max(anchor3D.y + 1.85, target3D.y + 0.45)
+
+            val okBot = ArMath.projectCoordsToScreen(
+                anchor3D.x, minPlumbY, anchor3D.z,
+                viewMatrix, projectionMatrix, screenW, screenH,
+                tempProjHolder, isHorizontallyMirrored
+            )
+            val okTop = ArMath.projectCoordsToScreen(
+                anchor3D.x, maxPlumbY, anchor3D.z,
+                viewMatrix, projectionMatrix, screenW, screenH,
+                tempProjHolder2, isHorizontallyMirrored
+            )
+            if (okBot && okTop) {
+                val plumbBot = Offset(tempProjHolder[0], tempProjHolder[1])
+                val plumbTop = Offset(tempProjHolder2[0], tempProjHolder2[1])
+                drawLine(
+                    color = colorTertiary.copy(alpha = if (isVerticalGuideSnapped) 0.90f else 0.55f),
+                    start = plumbBot,
+                    end = plumbTop,
+                    strokeWidth = (if (isVerticalGuideSnapped) 2.4f else 1.8f).dp.toPx(),
+                    pathEffect = getDash10_8(currentDashPhase),
+                    cap = StrokeCap.Round
+                )
+            }
+
+            // When snapped onto the vertical plumb axis, render crisp highlighted vertical segment + right-angle ground tick
+            if (isVerticalGuideSnapped && anchorProj != null &&
+                ArMath.projectCoordsToScreen(
+                    anchor3D.x, target3D.y, anchor3D.z,
+                    viewMatrix, projectionMatrix, screenW, screenH,
+                    tempProjHolder, isHorizontallyMirrored
+                )
+            ) {
+                val pBase = Offset(anchorProj.first, anchorProj.second)
+                val pSnapTop = Offset(tempProjHolder[0], tempProjHolder[1])
+
+                drawLine(
+                    color = colorTertiary.copy(alpha = 0.28f),
+                    start = pBase,
+                    end = pSnapTop,
+                    strokeWidth = (effectiveLineThickness + 4.5f).dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+                drawLine(
+                    color = colorTertiary,
+                    start = pBase,
+                    end = pSnapTop,
+                    strokeWidth = (effectiveLineThickness + 1.2f).dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+                // Ground perpendicular tick at base anchor
+                val vUpX = pSnapTop.x - pBase.x
+                val vUpY = pSnapTop.y - pBase.y
+                val vLen = sqrt(vUpX * vUpX + vUpY * vUpY)
+                if (vLen > 20f) {
+                    val uX = vUpX / vLen
+                    val uY = vUpY / vLen
+                    val perpX = -uY
+                    val perpY = uX
+                    val cSize = 12.dp.toPx()
+                    val c1 = Offset(pBase.x + uX * cSize, pBase.y + uY * cSize)
+                    val c2 = Offset(pBase.x + (uX + perpX) * cSize, pBase.y + (uY + perpY) * cSize)
+                    val c3 = Offset(pBase.x + perpX * cSize, pBase.y + perpY * cSize)
+                    drawLine(colorTertiary, c1, c2, 2.dp.toPx(), cap = StrokeCap.Round)
+                    drawLine(colorTertiary, c2, c3, 2.dp.toPx(), cap = StrokeCap.Round)
+                }
+            }
+        }
+
+        if (isActivelyDrawingLine && projectedPoints.isNotEmpty() && !isCircleMode) {
             val anchorIndex = if (isAngleMode && projectedPoints.size == 2) 1 else projectedPoints.size - 1
             val lastPt = projectedPoints.getOrNull(anchorIndex)
             if (lastPt != null) {
@@ -1590,15 +1336,17 @@ fun ArMeasurementCanvasOverlay(
                 val liveLen = sqrt(dx * dx + dy * dy)
 
                 if (!liveLen.isNaN() && liveLen > 0.5f) {
-                    // Dynamic dashed measurement line
-                    drawLine(
-                        color = colorPrimary,
-                        start = startOffset,
-                        end = currentReticlePos,
-                        strokeWidth = effectiveLineThickness.dp.toPx(),
-                        pathEffect = getDash14_10(currentDashPhase),
-                        cap = StrokeCap.Round
-                    )
+                    // Dynamic dashed floor/surface measurement line (suppressed only if actively replaced by snapped vertical beam)
+                    if (!isVerticalGuideSnapped) {
+                        drawLine(
+                            color = colorPrimary,
+                            start = startOffset,
+                            end = currentReticlePos,
+                            strokeWidth = effectiveLineThickness.dp.toPx(),
+                            pathEffect = getDash14_10(currentDashPhase),
+                            cap = StrokeCap.Round
+                        )
+                    }
 
                     // Area Mode: Live rubber-band closing dashed line from reticle to first point
                     if (isAreaMode && projectedPoints.size >= 2) {
@@ -1639,16 +1387,16 @@ fun ArMeasurementCanvasOverlay(
                         }
                     }
 
-                    // 3D In-Canvas Hardware Accelerated Live Distance Badge
+                    // 3D In-Canvas Hardware Accelerated Live Distance / Height Badge
                     val liveDist = liveDistanceMeters
                     if (liveDist != null && liveDist > 0.0) {
                         val midX = (startOffset.x + currentReticlePos.x) / 2f
                         val midY = (startOffset.y + currentReticlePos.y) / 2f
                         val rawDistText = viewModel.formatLength(liveDist, selectedUnit)
-                        val distText = if (isSnapped) {
-                            TranslationManager.formatString("canvas_snap_fmt", currentLang, rawDistText)
-                        } else {
-                            rawDistText
+                        val distText = when {
+                            isVerticalGuideSnapped -> TranslationManager.formatString("canvas_height_fmt", currentLang, rawDistText)
+                            isSnapped -> TranslationManager.formatString("canvas_snap_fmt", currentLang, rawDistText)
+                            else -> rawDistText
                         }
 
                         drawContext.canvas.nativeCanvas.apply {
@@ -1662,11 +1410,11 @@ fun ArMeasurementCanvasOverlay(
                             val bottom = midY + textHeight / 2f + padV
                             val radius = 34f
 
-                            badgeBgPaint.color = primaryBadgeBgArgb
+                            badgeBgPaint.color = if (isVerticalGuideSnapped) tertiaryBadgeBgArgb else primaryBadgeBgArgb
                             drawRoundRect(left, top, right, bottom, radius, radius, badgeBgPaint)
-                            badgeBorderPaint.color = primaryBadgeBorderArgb
+                            badgeBorderPaint.color = if (isVerticalGuideSnapped) tertiaryBadgeBorderArgb else primaryBadgeBorderArgb
                             drawRoundRect(left, top, right, bottom, radius, radius, badgeBorderPaint)
-                            badgeTextPaint.color = onPrimaryArgb
+                            badgeTextPaint.color = if (isVerticalGuideSnapped) onTertiaryArgb else onPrimaryArgb
                             drawText(distText, midX, midY + textHeight * 0.35f, badgeTextPaint)
                         }
                     }
@@ -1714,7 +1462,7 @@ fun ArMeasurementCanvasOverlay(
             surfaceWarning == com.example.logic.ar.GeometryWarning.LOW_LIGHT ||
                 surfaceWarning == com.example.logic.ar.GeometryWarning.LOW_TEXTURE_WALL -> colorError.copy(alpha = 0.85f)
             surfaceWarning == com.example.logic.ar.GeometryWarning.OBLIQUE_ANGLE ||
-                surfaceWarning == com.example.logic.ar.GeometryWarning.LONG_RANGE -> Color(0xFFF59E0B)
+                surfaceWarning == com.example.logic.ar.GeometryWarning.LONG_RANGE -> PrecisionAmber
             else -> colorTertiary
         }
         var drew3DReticle = false

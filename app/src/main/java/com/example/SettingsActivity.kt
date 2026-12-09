@@ -1,6 +1,5 @@
 package com.example
 
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -61,37 +60,20 @@ class SettingsActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
         val sysNight = (resources.configuration.uiMode and
             android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
-        applyEdgeToEdgeIfChanged(sysNight)
-
-        viewModel = ViewModelProvider(this)[MeasureViewModel::class.java]
-
-        val initialDark = when (viewModel.themeMode.value) {
+        val savedThemeMode = getSharedPreferences("measure_app_prefs", MODE_PRIVATE)
+            .getString("theme_mode", "SYSTEM")
+        val initialDark = when (savedThemeMode) {
             "LIGHT" -> false
             "DARK" -> true
             else -> sysNight
         }
         applyEdgeToEdgeIfChanged(initialDark)
 
-        window.decorView.post {
-            if (!isFinishing && !isDestroyed) {
-                val isWide = runCatching {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        this.display?.isWideColorGamut == true
-                    } else {
-                        @Suppress("DEPRECATION")
-                        windowManager.defaultDisplay?.isWideColorGamut == true
-                    }
-                }.getOrDefault(false)
-                if (isWide && window.colorMode != android.content.pm.ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT) {
-                    runCatching {
-                        window.colorMode = android.content.pm.ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
-                    }
-                }
-            }
-        }
+        viewModel = ViewModelProvider(this)[MeasureViewModel::class.java]
 
         setContent {
             val dynamicColor by viewModel.dynamicColorEnabled.collectAsStateWithLifecycle()
@@ -156,7 +138,7 @@ class SettingsActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         if (::viewModel.isInitialized) {
-            viewModel.syncWithSystemLocale()
+            viewModel.syncWithSystemLocaleAsync()
             viewModel.syncAllPreferencesFromDisk()
         }
     }
@@ -164,7 +146,7 @@ class SettingsActivity : ComponentActivity() {
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
         if (::viewModel.isInitialized) {
-            viewModel.syncWithSystemLocale()
+            viewModel.syncWithSystemLocaleAsync()
         }
     }
 }

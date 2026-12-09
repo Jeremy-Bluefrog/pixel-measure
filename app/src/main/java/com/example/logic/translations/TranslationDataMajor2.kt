@@ -1,8 +1,8 @@
 package com.example.logic.translations
 
 internal object TranslationDataMajor2 {
-    val entries: Map<String, Map<String, String>> = mapOf(
-        "es" to mapOf(
+    private val esMap: Map<String, String> by lazy {
+        mapOf(
             "system_lang_title" to "Idioma del sistema para la app",
             "system_lang_desc" to "Cambia el idioma de esta aplicación desde los Ajustes de Android (Android 13+). Sincronización bidireccional en tiempo real.",
             "system_lang_btn" to "Abrir Ajustes del sistema",
@@ -149,15 +149,19 @@ internal object TranslationDataMajor2 {
             "set_row_about_title" to "Acerca de Measure y comentarios",
             "set_row_reset_title" to "Restaurar ajustes predeterminados",
             "set_row_clear_title" to "Borrar todo el historial"
-        ),
+        )
+    }
 
-        "es-419" to mapOf(
+    private val es419Map: Map<String, String> by lazy {
+        mapOf(
             "app_title" to "Cinta Métrica AR y Regla",
             "nav_camera" to "Cámara AR",
             "nav_ruler" to "Regla"
-        ),
+        )
+    }
 
-        "fr" to mapOf(
+    private val frMap: Map<String, String> by lazy {
+        mapOf(
             "system_lang_title" to "Langue de l'application",
             "system_lang_desc" to "Modifiez la langue de cette application depuis les Paramètres Android (Android 13+). Synchronisation bidirectionnelle en temps réel.",
             "system_lang_btn" to "Ouvrir les paramètres système",
@@ -290,15 +294,19 @@ internal object TranslationDataMajor2 {
             "set_row_about_title" to "À propos et commentaires",
             "set_row_reset_title" to "Rétablir les paramètres par défaut",
             "set_row_clear_title" to "Effacer tout l'historique"
-        ),
+        )
+    }
 
-        "fr-CA" to mapOf(
+    private val frCaMap: Map<String, String> by lazy {
+        mapOf(
             "app_title" to "Mesure AR & Règle",
             "nav_camera" to "Caméra AR",
             "nav_ruler" to "Règle"
-        ),
+        )
+    }
 
-        "de" to mapOf(
+    private val deMap: Map<String, String> by lazy {
+        mapOf(
             "system_lang_title" to "System-App-Spracheinstellungen",
             "system_lang_desc" to "Ändern Sie die App-Sprache direkt in den Android-Systemeinstellungen (ab Android 13). Echtzeit-Synchronisation in beide Richtungen.",
             "system_lang_btn" to "Systemeinstellungen öffnen",
@@ -431,9 +439,11 @@ internal object TranslationDataMajor2 {
             "set_row_about_title" to "Über Measure & Feedback",
             "set_row_reset_title" to "Standardeinstellungen wiederherstellen",
             "set_row_clear_title" to "Alle Messungen löschen"
-        ),
+        )
+    }
 
-        "it" to mapOf(
+    private val itMap: Map<String, String> by lazy {
+        mapOf(
             "app_title" to "Misura Fotocamera AR",
             "nav_camera" to "Misura AR",
             "nav_ruler" to "Righello Schermo",
@@ -474,9 +484,11 @@ internal object TranslationDataMajor2 {
             "wel_btn_start_ar" to "Avvia Misura AR",
             "common_close" to "Chiudi",
             "common_done" to "Fatto"
-        ),
+        )
+    }
 
-        "pt" to mapOf(
+    private val ptMap: Map<String, String> by lazy {
+        mapOf(
             "app_title" to "Medida Câmara AR",
             "nav_camera" to "Medição AR",
             "nav_ruler" to "Régua no Ecrã",
@@ -517,9 +529,11 @@ internal object TranslationDataMajor2 {
             "wel_btn_start_ar" to "Iniciar Medição AR",
             "common_close" to "Fechar",
             "common_done" to "Concluído"
-        ),
+        )
+    }
 
-        "pt-BR" to mapOf(
+    private val ptBrMap: Map<String, String> by lazy {
+        mapOf(
             "app_title" to "Trena AR & Régua Digital",
             "nav_camera" to "Câmera AR",
             "nav_ruler" to "Régua Digital",
@@ -554,5 +568,30 @@ internal object TranslationDataMajor2 {
             "lang_page_title" to "Idioma do aplicativo",
             "rail_settings" to "Configurações"
         )
-    )
+    }
+
+    fun getLanguageMap(code: String): Map<String, String>? = when (code) {
+        "es" -> esMap
+        "es-419" -> es419Map
+        "fr" -> frMap
+        "fr-CA" -> frCaMap
+        "de" -> deMap
+        "it" -> itMap
+        "pt" -> ptMap
+        "pt-BR" -> ptBrMap
+        else -> null
+    }
+
+    val entries: Map<String, Map<String, String>> by lazy {
+        mapOf(
+            "es" to esMap,
+            "es-419" to es419Map,
+            "fr" to frMap,
+            "fr-CA" to frCaMap,
+            "de" to deMap,
+            "it" to itMap,
+            "pt" to ptMap,
+            "pt-BR" to ptBrMap
+        )
+    }
 }

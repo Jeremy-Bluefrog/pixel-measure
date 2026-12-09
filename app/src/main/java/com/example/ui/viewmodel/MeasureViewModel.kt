@@ -49,57 +49,6 @@ import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.*
 
-enum class HapticType {
-    SNAP,   // Crisp light tick for magnetic snapping / 0° alignment
-    CLICK,  // Standard click for UI controls
-    HEAVY,  // Heavy click for point addition & shutter
-    DOUBLE  // Double pulse for save success
-}
-
-enum class CalibrationStep {
-    INACTIVE,
-    SELECT_REFERENCE,
-    AIM_POINT_1,
-    AIM_POINT_2,
-    REVIEW_RESULT
-}
-
-enum class CalibrationReferencePreset(
-    val lengthMeters: Double,
-    val titleKey: String
-) {
-    ID_CARD(0.0856, "calib_preset_card"),
-    A4_SHORT(0.210, "calib_preset_a4_short"),
-    A4_LONG(0.297, "calib_preset_a4_long"),
-    CUSTOM(0.200, "calib_preset_custom")
-}
-
-data class GuidedCalibrationState(
-    val step: CalibrationStep = CalibrationStep.INACTIVE,
-    val selectedPreset: CalibrationReferencePreset = CalibrationReferencePreset.ID_CARD,
-    val customLengthText: String = "20.0",
-    val customUnit: String = "cm",
-    val referenceMeters: Double = 0.0856,
-    val rawMeasuredMeters: Double? = null,
-    val proposedFactor: Float = 1.0f,
-    val clampedFactor: Float = 1.0f,
-    val isOutOfRecommendedRange: Boolean = false,
-    val errorPercent: Double = 0.0
-) {
-    val isActive: Boolean get() = step != CalibrationStep.INACTIVE
-}
-
-data class AiAreaVertexUiState(
-    val isProcessing: Boolean = false,
-    val vertexCount: Int = 0,
-    val wasSelfIntersectionRepaired: Boolean = false,
-    val postProjectionResidualMm: Double = 0.0,
-    val selectedVertexIndex: Int = -1,
-    val fittedPlane: Plane3D? = null,
-    val statusMessage: String? = null,
-    val errorMessage: String? = null
-)
-
 /**
  * Modern, clean ViewModel managing AR measurements, sensor fusion,
  * persistence, unit conversions, and UI state.
@@ -117,35 +66,17 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
     val currentLanguage: StateFlow<String> = _currentLanguage.asStateFlow()
 
     private fun resolveInitialLanguage(): String {
-        // 1. Check if user configured a language in system Settings on Android 13+ (API 33+)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            try {
-                val localeManager = app.getSystemService(Context.LOCALE_SERVICE) as? LocaleManager
-                val appLocales = localeManager?.applicationLocales
-                if (appLocales != null && !appLocales.isEmpty) {
-                    val primary = appLocales.get(0)
-                    val matched = TranslationManager.matchLanguageCode(primary.toLanguageTag())
-                    prefs.edit().putString("selected_language", matched).apply()
-                    return matched
-                }
-            } catch (e: Exception) {
-                // Ignore fallback to prefs
-            }
-        }
-
-        // 2. Check saved preference
+        // 1. Read local cached preference synchronously (no Binder IPC / no QueuedWork write in <init>)
         val savedLang = prefs.getString("selected_language", null)
         if (!savedLang.isNullOrBlank()) {
             return savedLang
         }
 
-        // 3. Fallback to device system locale
+        // 2. Fallback to already-inflated Configuration locales without blocking Binder IPC
         return try {
             val locales = app.resources.configuration.locales
             val systemLocale = if (!locales.isEmpty) locales.get(0) else Locale.getDefault()
-            val matched = TranslationManager.matchLanguageCode(systemLocale.toLanguageTag())
-            prefs.edit().putString("selected_language", matched).apply()
-            matched
+            TranslationManager.matchLanguageCode(systemLocale.toLanguageTag())
         } catch (e: Exception) {
             "zh-TW"
         }
@@ -153,7 +84,7 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
 
     /**
      * Synchronizes app language with system per-app locale settings.
-     * Called on app startup, onResume, and configuration changes.
+     * Called on configuration changes and off-Main-Thread during startup/resume.
      */
     fun syncWithSystemLocale() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -172,6 +103,13 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 // Ignore
             }
+        }
+    }
+
+    fun syncWithSystemLocaleAsync() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        viewModelScope.launch(Dispatchers.IO) {
+            syncWithSystemLocale()
         }
     }
 
@@ -249,8 +187,8 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     // Camera SubMode:
-    // 0 = Auto-Detect (Smart Geometry), 1 = Area, 2 = Height, 3 = 3D Box Volume, 4 = Circle/Diameter, 5 = Angle
-    // In Auto-Detect (mode 0), the app automatically determines whether you're measuring a straight distance, closed polygon area, vertical height, or circle based on points and spatial gestures.
+    // 0 = Auto-Detect (Smart Geometry), 1 = Area, 2 = Height, 4 = Circle/Diameter, 5 = Angle
+    // In Auto-Detect (mode 0), the app automatically determines whether you're measuring a straight distance or vertical height based on points and spatial gestures.
     private val _cameraSubMode = MutableStateFlow(0)
     val cameraSubMode: StateFlow<Int> = _cameraSubMode.asStateFlow()
 
@@ -259,7 +197,7 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
     val autoDetectedType: StateFlow<String> = _autoDetectedType.asStateFlow()
 
     fun setCameraSubMode(mode: Int) {
-        _cameraSubMode.value = mode
+        _cameraSubMode.value = if (mode == 2 || mode == 3) 0 else mode
         clearActivePoints()
     }
 
@@ -326,36 +264,18 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
     val arCoreStatus = modernArEngine.arCoreStatus
     val arCoreStatusMessage = modernArEngine.arCoreStatusMessage
 
-    // On-device AI Model Repository, Inference Host, and Phase 1 Surround Volume Engine
+    // On-device AI Model Repository and Inference Host
     val aiModelRepository: AiModelRepository = AiModelRepository.create(app)
     val aiModelState: StateFlow<AiModelRepositoryState> = aiModelRepository.state
     val onDemandInferenceHost: OnDemandInferenceHost = OnDemandInferenceHost()
     val inferenceHostState: StateFlow<InferenceHostState> = onDemandInferenceHost.state
 
-    private val surroundVolumeEngine = SurroundMeshVolumeEngine()
-    private val _surroundVolumeState = MutableStateFlow(surroundVolumeEngine.currentState())
-    val surroundVolumeState: StateFlow<SurroundVolumeState> = _surroundVolumeState.asStateFlow()
-
-    private val _surroundVolumeResult = MutableStateFlow<SurroundVolumeResult?>(null)
-    val surroundVolumeResult: StateFlow<SurroundVolumeResult?> = _surroundVolumeResult.asStateFlow()
-
-    private val _isReconstructingSurroundVolume = MutableStateFlow(false)
-    val isReconstructingSurroundVolume: StateFlow<Boolean> = _isReconstructingSurroundVolume.asStateFlow()
-
     private val _aiAreaVertexState = MutableStateFlow(AiAreaVertexUiState())
     val aiAreaVertexState: StateFlow<AiAreaVertexUiState> = _aiAreaVertexState.asStateFlow()
 
-    private val surroundEpoch = AtomicLong(0L)
-    @Volatile
-    private var surroundReconstructJob: Job? = null
     private val areaEpoch = AtomicLong(0L)
     @Volatile
     private var areaGenerationJob: Job? = null
-
-    @Volatile
-    private var latestCameraWorldPos: Point3D = Point3D(0.0, 0.0, 0.0, isArPrecision = false)
-    @Volatile
-    private var latestPointCloudSamples: List<Point3D> = emptyList()
 
     private var hasCheckedArCore = false
     private val hasPromptedAutoArCoreInstall = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -483,7 +403,7 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
                         cameraId = modernArEngine.selectedCameraId,
                         imageSize = modernArEngine.selectedCameraImageSize,
                         fpsRange = modernArEngine.selectedCameraFpsRange,
-                        onBeforeCloseCamera = { modernArEngine.pause() }
+                        onBeforeCloseCamera = { modernArEngine.pauseAsync() }
                     )
                 }
             }
@@ -618,6 +538,13 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
 
     private val _isSnapped = MutableStateFlow(false)
     val isSnapped: StateFlow<Boolean> = _isSnapped.asStateFlow()
+
+    private val _isVerticalGuideSnapped = MutableStateFlow(false)
+    val isVerticalGuideSnapped: StateFlow<Boolean> = _isVerticalGuideSnapped.asStateFlow()
+
+    private var consecutiveStableMetricFrames: Int = 0
+    private val cameraRay6Buffer = DoubleArray(6)
+    private val verticalPlumbResult5 = DoubleArray(5)
 
     private val _isCameraFocusSettled = MutableStateFlow(true)
     val isCameraFocusSettled: StateFlow<Boolean> = _isCameraFocusSettled.asStateFlow()
@@ -1763,12 +1690,17 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
             _gpuRenderPolicy.value = vulkanGraphicsPipeline.currentRenderPolicy
             _gpuTelemetry.value = vulkanGraphicsPipeline.getTelemetrySnapshot()
         }
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
+            syncWithSystemLocale()
             aiModelRepository.ensureLoaded()
             if (initialAiMode != null) {
                 aiModelRepository.selectEngineMode(initialAiMode, quietIfMissing = true)
             }
         }
+        pixelPerformanceMonitor.policy
+            .drop(1)
+            .onEach { policy -> applyPixelThermalPolicy(policy) }
+            .launchIn(viewModelScope)
     }
 
     /**
@@ -2050,11 +1982,35 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
             }
         }
 
+        val activeTrackedPlanesCount = frameData.planes.count { it.isTracking }
+
         if (centerHit != null) {
-            val isMetricHit = !centerHit.isApproximatePlacement
+            val isVerifiedDepthHit = centerHit.hitType == com.example.logic.ar.HitType.DEPTH_POINT &&
+                centerHit.hasSurfaceNormal &&
+                (centerHit.depthConfidencePercent < 0 || centerHit.depthConfidencePercent >= rawDepthConfidenceThreshold.value) &&
+                centerHit.rawDepthInlierRatio >= 0.45f
+            val isTrackedPlaneHit = activeTrackedPlanesCount >= 1 &&
+                (centerHit.hitType == com.example.logic.ar.HitType.PLANE_POLYGON ||
+                    centerHit.hitType == com.example.logic.ar.HitType.PLANE_ESTIMATED ||
+                    centerHit.hitType == com.example.logic.ar.HitType.DEPTH_POINT ||
+                    centerHit.hitType == com.example.logic.ar.HitType.INSTANT_PLACEMENT)
+            val isMetricHit = camera.trackingState == TrackingState.TRACKING &&
+                !centerHit.isApproximatePlacement &&
+                centerHit.hitType != com.example.logic.ar.HitType.FEATURE_POINT &&
+                (isTrackedPlaneHit || isVerifiedDepthHit) &&
+                !frameData.stability.isLightingDeficient &&
+                !frameData.stability.isFeatureDeficient &&
+                !frameData.stability.isMotionExcessive
+
             if (isMetricHit) {
+                consecutiveStableMetricFrames++
                 lastValidHitTimestampMs = System.currentTimeMillis()
+            } else {
+                consecutiveStableMetricFrames = 0
             }
+            val requiredFrames = if (_isMeasurementAvailable.value) 1 else 3
+            val isReadyToUnlock = isMetricHit && consecutiveStableMetricFrames >= requiredFrames
+
             sensorCorrectionEngine.updateSurfaceUncertaintyContext(
                 depthConfidencePercent = centerHit.depthConfidencePercent,
                 surfaceDistanceMeters = centerHit.distance,
@@ -2098,7 +2054,7 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
             }
             val lastConfirmedPoint = pointsSnapshot.lastOrNull()
 
-            // 3. Magnetic Snapping check (Configurable 0..6cm sensitivity, default 2.5cm)
+            // 3. Magnetic Vertex Snap + Merged Vertical Ground Plumb Axis Snap
             val snapMeters = (_vertexSnapThresholdCm.value / 100.0).coerceIn(0.0, 0.06)
             val snappedVertex = if (snapMeters > 0.001) {
                 ArMath.findVertexSnap(
@@ -2108,8 +2064,30 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
                     isCurrentlySnapped = _isSnapped.value
                 )
             } else null
+            val hasVerticalPlumbSnap = subModeNow == 0 &&
+                pointsSnapshot.size % 2 == 1 &&
+                lastConfirmedPoint != null &&
+                snappedVertex == null &&
+                ArMath.extractCameraOriginAndForwardRay(vulkanViewMatrixBuffer, cameraRay6Buffer) &&
+                ArMath.evaluateVerticalPlumbSnap(
+                    rayOriginX = cameraRay6Buffer[0],
+                    rayOriginY = cameraRay6Buffer[1],
+                    rayOriginZ = cameraRay6Buffer[2],
+                    rayDirX = cameraRay6Buffer[3],
+                    rayDirY = cameraRay6Buffer[4],
+                    rayDirZ = cameraRay6Buffer[5],
+                    anchorX = lastConfirmedPoint.x,
+                    anchorY = lastConfirmedPoint.y,
+                    anchorZ = lastConfirmedPoint.z,
+                    isCurrentlySnapped = _isVerticalGuideSnapped.value,
+                    outResult5 = verticalPlumbResult5,
+                    surfacePointX = sensorCorrectedPoint.x,
+                    surfacePointY = sensorCorrectedPoint.y,
+                    surfacePointZ = sensorCorrectedPoint.z
+                )
+
             val finalTargetPoint: Point3D
-            val isFeatureSnapped = centerHit.isSnappedToFeature || (snappedVertex != null)
+            val isFeatureSnapped = centerHit.isSnappedToFeature || (snappedVertex != null) || hasVerticalPlumbSnap
 
             if (snappedVertex != null) {
                 val snapDist = ArMath.distance(sensorCorrectedPoint, snappedVertex)
@@ -2122,8 +2100,19 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
                     isArPrecision = isMetricHit,
                     label = snappedVertex.label
                 )
+            } else if (hasVerticalPlumbSnap) {
+                finalTargetPoint = Point3D(
+                    x = verticalPlumbResult5[0],
+                    y = verticalPlumbResult5[1],
+                    z = verticalPlumbResult5[2],
+                    isArPrecision = true
+                )
             } else {
                 finalTargetPoint = sensorCorrectedPoint
+            }
+
+            if (_isVerticalGuideSnapped.value != hasVerticalPlumbSnap) {
+                _isVerticalGuideSnapped.value = hasVerticalPlumbSnap
             }
 
             var snapHapticEmittedThisFrame = false
@@ -2136,7 +2125,7 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
             } else {
                 _isSnapped.value = false
             }
-            val edgeLocked = (snappedVertex == null) && centerHit.isImageEdgeSnapped
+            val edgeLocked = (snappedVertex == null && !hasVerticalPlumbSnap) && centerHit.isImageEdgeSnapped
             if (_isImageEdgeSnapped.value != edgeLocked) {
                 _isImageEdgeSnapped.value = edgeLocked
             }
@@ -2167,8 +2156,9 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
                 }
             }
 
-            // Require real metric plane/depth tracking before allowing measurement point commit
-            if (isMetricHit) {
+            // Require real multi-frame tracked plane/depth readiness before allowing point placement
+            val effectiveUnlocked = isReadyToUnlock || (hasVerticalPlumbSnap && camera.trackingState == TrackingState.TRACKING && activeTrackedPlanesCount >= 1)
+            if (effectiveUnlocked) {
                 if (!_isMeasurementAvailable.value) {
                     _isMeasurementAvailable.value = true
                     if (!snapHapticEmittedThisFrame) {
@@ -2201,7 +2191,7 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
                 _liveDistanceMeters.value = smoothLiveDistance(scaled)
                 checkMeterMilestoneHaptic(scaled)
             } else if (isActivelyDrawingLine && lastConfirmedPoint != null) {
-                val dist = if (subModeNow == 2) {
+                val dist = if (hasVerticalPlumbSnap) {
                     sensorCorrectionEngine.correctVerticalHeightWithGravity(lastConfirmedPoint, finalTargetPoint) * userScale
                 } else {
                     val rawD = ArMath.distance(lastConfirmedPoint, finalTargetPoint)
@@ -2215,87 +2205,112 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
                 _liveDistanceMeters.value = smoothLiveDistance(centerDist)
             }
         } else {
-            if (_isImageEdgeSnapped.value) {
-                _isImageEdgeSnapped.value = false
-            }
-            // Surface tracking grace window: hold previous live target for up to 350ms during fast pan
-            val now = System.currentTimeMillis()
-            if (now - lastValidHitTimestampMs > 350L) {
-                if (_isMeasurementAvailable.value) {
-                    _isMeasurementAvailable.value = false
+            val pointsSnapshot = getCapturedPointsSnapshot()
+            val lastConfirmedPoint = pointsSnapshot.lastOrNull()
+            val hasAirVerticalSnap = _cameraSubMode.value == 0 &&
+                pointsSnapshot.size % 2 == 1 &&
+                lastConfirmedPoint != null &&
+                camera.trackingState == TrackingState.TRACKING &&
+                activeTrackedPlanesCount >= 1 &&
+                !frameData.stability.isMotionExcessive &&
+                ArMath.extractCameraOriginAndForwardRay(vulkanViewMatrixBuffer, cameraRay6Buffer) &&
+                ArMath.evaluateVerticalPlumbSnap(
+                    rayOriginX = cameraRay6Buffer[0],
+                    rayOriginY = cameraRay6Buffer[1],
+                    rayOriginZ = cameraRay6Buffer[2],
+                    rayDirX = cameraRay6Buffer[3],
+                    rayDirY = cameraRay6Buffer[4],
+                    rayDirZ = cameraRay6Buffer[5],
+                    anchorX = lastConfirmedPoint.x,
+                    anchorY = lastConfirmedPoint.y,
+                    anchorZ = lastConfirmedPoint.z,
+                    isCurrentlySnapped = _isVerticalGuideSnapped.value,
+                    outResult5 = verticalPlumbResult5
+                )
+            if (hasAirVerticalSnap) {
+                val snappedPt = Point3D(
+                    x = verticalPlumbResult5[0],
+                    y = verticalPlumbResult5[1],
+                    z = verticalPlumbResult5[2],
+                    isArPrecision = true
+                )
+                if (!_isVerticalGuideSnapped.value) {
+                    _isVerticalGuideSnapped.value = true
+                    triggerHapticFeedback(HapticType.SNAP)
+                }
+                if (!_isSnapped.value) {
+                    _isSnapped.value = true
+                }
+                if (_isImageEdgeSnapped.value) {
+                    _isImageEdgeSnapped.value = false
+                }
+                _liveTargetPoint.value = snappedPt
+                if (displayWidth > 0 && displayHeight > 0 &&
+                    ArMath.projectWorldToScreenInPlace(
+                        worldPoint = snappedPt,
+                        viewMatrix = vulkanViewMatrixBuffer,
+                        projectionMatrix = vulkanProjMatrixBuffer,
+                        screenWidth = displayWidth,
+                        screenHeight = displayHeight,
+                        outScreenPos = screenPosBuffer,
+                        outOffset = 0,
+                        isHorizontallyMirrored = _isHorizontallyMirrored.value
+                    )
+                ) {
+                    val px = screenPosBuffer[0]
+                    val py = screenPosBuffer[1]
+                    val current = _liveTargetScreenPos.value
+                    if (current == null || kotlin.math.abs(current.x - px) > 0.25f || kotlin.math.abs(current.y - py) > 0.25f) {
+                        _liveTargetScreenPos.value = androidx.compose.ui.geometry.Offset(px, py)
+                    }
+                }
+                lastValidHitTimestampMs = System.currentTimeMillis()
+                if (!_isMeasurementAvailable.value) {
+                    _isMeasurementAvailable.value = true
+                }
+                val calStep = _guidedCalibrationState.value.step
+                val isCalibAiming = calStep == CalibrationStep.AIM_POINT_1 || calStep == CalibrationStep.AIM_POINT_2
+                val userScale = if (isCalibAiming) 1.0 else scaleCalibrationFactor.value.toDouble()
+                val vHeight = sensorCorrectionEngine.correctVerticalHeightWithGravity(lastConfirmedPoint, snappedPt) * userScale
+                _liveDistanceMeters.value = smoothLiveDistance(vHeight)
+                checkMeterMilestoneHaptic(vHeight)
+            } else {
+                if (_isVerticalGuideSnapped.value) _isVerticalGuideSnapped.value = false
+                if (_isSnapped.value) _isSnapped.value = false
+                if (_isImageEdgeSnapped.value) _isImageEdgeSnapped.value = false
+                consecutiveStableMetricFrames = 0
+                val now = System.currentTimeMillis()
+                if (activeTrackedPlanesCount == 0 ||
+                    frameData.stability.isLightingDeficient ||
+                    frameData.stability.isFeatureDeficient ||
+                    frameData.stability.isMotionExcessive ||
+                    now - lastValidHitTimestampMs > 220L
+                ) {
+                    if (_isMeasurementAvailable.value) {
+                        _isMeasurementAvailable.value = false
+                    }
                 }
             }
         }
 
-        // 6. If a tap was requested, commit the exact ARCore hit point (fusing locked MAD burst average for center reticle taps)
+        // 6. If a tap was requested, commit the exact ARCore hit point (or locked vertical plumb point when aiming upward along the guide)
         if (tapRequest != null) {
-            if (hitResult != null && !hitResult.isApproximatePlacement) {
-                val pose = hitResult.pose
-                var rawX = pose.tx().toDouble()
-                var rawY = pose.ty().toDouble()
-                var rawZ = pose.tz().toDouble()
+            val pointsSnapshotBeforeTap = getCapturedPointsSnapshot()
+            val livePtNow = _liveTargetPoint.value
+            val verticalSnapTap = _cameraSubMode.value == 0 &&
+                _isVerticalGuideSnapped.value &&
+                pointsSnapshotBeforeTap.size % 2 == 1 &&
+                livePtNow != null &&
+                camera.trackingState == TrackingState.TRACKING &&
+                activeTrackedPlanesCount >= 1
 
-                val isCenterReticleTap = kotlin.math.abs(hitX - (displayWidth / 2f)) < 16f &&
-                    kotlin.math.abs(hitY - (displayHeight / 2f)) < 16f
-                if (isCenterReticleTap && multiSampleAveragingEnabled.value) {
-                    val lockedBurst = sensorCorrectionEngine.getLockedBurstPointIfFresh()
-                    if (lockedBurst != null) {
-                        val dx = lockedBurst.x - rawX
-                        val dy = lockedBurst.y - rawY
-                        val dz = lockedBurst.z - rawZ
-                        val maxBurstDelta = (0.018 + hitResult.distance * 0.008).coerceIn(0.018, 0.065)
-                        if (dx * dx + dy * dy + dz * dz <= maxBurstDelta * maxBurstDelta) {
-                            rawX = lockedBurst.x
-                            rawY = lockedBurst.y
-                            rawZ = lockedBurst.z
-                        }
-                    }
-                }
-
-                val rawP = Point3D(
-                    x = rawX,
-                    y = rawY,
-                    z = rawZ,
-                    isArPrecision = true,
-                    anchor = hitResult.anchor
-                )
-                val pointsSnapshot = getCapturedPointsSnapshot()
-                if (_cameraSubMode.value == 1 && pointsSnapshot.isEmpty() && hitResult.planeCenterPose != null) {
-                    activeAreaPlanePose = hitResult.planeCenterPose
-                }
-                val tapPlanePose = if (_cameraSubMode.value == 1) {
-                    activeAreaPlanePose ?: hitResult.planeCenterPose
-                } else if (hitResult.hitType == com.example.logic.ar.HitType.PLANE_POLYGON) {
-                    hitResult.planeCenterPose
-                } else null
-
-                val planarP = if (tapPlanePose != null) {
-                    sensorCorrectionEngine.projectPointToPlane(rawP, tapPlanePose)
-                } else {
-                    rawP
-                }
-                val tapSnapMeters = (_vertexSnapThresholdCm.value / 100.0).coerceIn(0.0, 0.06)
-                val snappedTap = if (tapSnapMeters > 0.001) {
-                    ArMath.findVertexSnap(
-                        livePoint = planarP,
-                        existingPoints = pointsSnapshot,
-                        snapThresholdMeters = tapSnapMeters,
-                        isCurrentlySnapped = _isSnapped.value
-                    )
-                } else null
-                val correctedP = if (snappedTap != null) {
-                    val snapAnchor = snappedTap.anchor ?: engine.createAnchorAtWorldPoint(snappedTap)
-                    // Detach unaligned hit anchor only after resolving snapped vertex or SLAM anchor
-                    try { hitResult.anchor?.detach() } catch (_: Throwable) {}
-                    snappedTap.copy(anchor = snapAnchor)
-                } else {
-                    planarP
-                }
-
-                val nextIndex = pointsSnapshot.size
+            if (verticalSnapTap) {
+                try { hitResult?.anchor?.detach() } catch (_: Throwable) {}
+                val snapAnchor = engine.createAnchorAtWorldPoint(livePtNow)
+                val nextIndex = pointsSnapshotBeforeTap.size
                 val charCode = ('A'.code + (nextIndex % 26)).toChar()
                 val (labelText, toastText, isClosing) = buildPointPlacementMeta(_cameraSubMode.value, nextIndex, charCode)
-                val namedP = correctedP.copy(label = labelText)
+                val namedP = livePtNow.copy(label = labelText, anchor = snapAnchor, isArPrecision = true)
 
                 mainHandler.post {
                     appendMeasuredPointOnMainThread(
@@ -2307,29 +2322,119 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
                     )
                 }
             } else {
-                if (hitResult?.anchor != null) {
-                    try { hitResult.anchor.detach() } catch (_: Throwable) {}
-                }
-                val livePt = _liveTargetPoint.value
-                val hasRecentMetricHit = (System.currentTimeMillis() - lastValidHitTimestampMs) <= 250L
-                if (hitResult == null && livePt != null && camera.trackingState == TrackingState.TRACKING && _isMeasurementAvailable.value && hasRecentMetricHit) {
-                    val pointsSnapshot = getCapturedPointsSnapshot()
+                val tapVerifiedDepthHit = hitResult != null &&
+                    hitResult.hitType == com.example.logic.ar.HitType.DEPTH_POINT &&
+                    hitResult.hasSurfaceNormal &&
+                    (hitResult.depthConfidencePercent < 0 || hitResult.depthConfidencePercent >= rawDepthConfidenceThreshold.value) &&
+                    hitResult.rawDepthInlierRatio >= 0.45f
+                val tapMetricValid = hitResult != null &&
+                    camera.trackingState == TrackingState.TRACKING &&
+                    !hitResult.isApproximatePlacement &&
+                    hitResult.hitType != com.example.logic.ar.HitType.FEATURE_POINT &&
+                    (activeTrackedPlanesCount >= 1 || tapVerifiedDepthHit) &&
+                    !frameData.stability.isLightingDeficient &&
+                    !frameData.stability.isFeatureDeficient &&
+                    !frameData.stability.isMotionExcessive
+
+                if (hitResult != null && tapMetricValid && _isMeasurementAvailable.value) {
+                    val pose = hitResult.pose
+                    var rawX = pose.tx().toDouble()
+                    var rawY = pose.ty().toDouble()
+                    var rawZ = pose.tz().toDouble()
+
+                    val isCenterReticleTap = kotlin.math.abs(hitX - (displayWidth / 2f)) < 16f &&
+                        kotlin.math.abs(hitY - (displayHeight / 2f)) < 16f
+                    if (isCenterReticleTap && multiSampleAveragingEnabled.value) {
+                        val lockedBurst = sensorCorrectionEngine.getLockedBurstPointIfFresh()
+                        if (lockedBurst != null) {
+                            val dx = lockedBurst.x - rawX
+                            val dy = lockedBurst.y - rawY
+                            val dz = lockedBurst.z - rawZ
+                            val maxBurstDelta = (0.018 + hitResult.distance * 0.008).coerceIn(0.018, 0.065)
+                            if (dx * dx + dy * dy + dz * dz <= maxBurstDelta * maxBurstDelta) {
+                                rawX = lockedBurst.x
+                                rawY = lockedBurst.y
+                                rawZ = lockedBurst.z
+                            }
+                        }
+                    }
+
+                    val rawP = Point3D(
+                        x = rawX,
+                        y = rawY,
+                        z = rawZ,
+                        isArPrecision = true,
+                        anchor = hitResult.anchor
+                    )
+                    val pointsSnapshot = pointsSnapshotBeforeTap
+                    if (_cameraSubMode.value == 1 && pointsSnapshot.isEmpty() && hitResult.planeCenterPose != null) {
+                        activeAreaPlanePose = hitResult.planeCenterPose
+                    }
+                    val tapPlanePose = if (_cameraSubMode.value == 1) {
+                        activeAreaPlanePose ?: hitResult.planeCenterPose
+                    } else if (hitResult.hitType == com.example.logic.ar.HitType.PLANE_POLYGON) {
+                        hitResult.planeCenterPose
+                    } else null
+
+                    val planarP = if (tapPlanePose != null) {
+                        sensorCorrectionEngine.projectPointToPlane(rawP, tapPlanePose)
+                    } else {
+                        rawP
+                    }
+                    val tapSnapMeters = (_vertexSnapThresholdCm.value / 100.0).coerceIn(0.0, 0.06)
+                    val snappedTap = if (tapSnapMeters > 0.001) {
+                        ArMath.findVertexSnap(
+                            livePoint = planarP,
+                            existingPoints = pointsSnapshot,
+                            snapThresholdMeters = tapSnapMeters,
+                            isCurrentlySnapped = _isSnapped.value
+                        )
+                    } else null
+                    val correctedP = if (snappedTap != null) {
+                        val snapAnchor = snappedTap.anchor ?: engine.createAnchorAtWorldPoint(snappedTap)
+                        try { hitResult.anchor?.detach() } catch (_: Throwable) {}
+                        snappedTap.copy(anchor = snapAnchor)
+                    } else {
+                        planarP
+                    }
+
                     val nextIndex = pointsSnapshot.size
                     val charCode = ('A'.code + (nextIndex % 26)).toChar()
                     val (labelText, toastText, isClosing) = buildPointPlacementMeta(_cameraSubMode.value, nextIndex, charCode)
-                    val namedP = livePt.copy(label = labelText)
+                    val namedP = correctedP.copy(label = labelText)
 
                     mainHandler.post {
                         appendMeasuredPointOnMainThread(
                             point = namedP,
                             isClosingLine = isClosing,
                             successToast = toastText,
-                            overflowToast = tr("vm_toast_max_pts")
+                            overflowToast = tr("vm_toast_max_pts_overflow"),
+                            onOverflow = { try { namedP.anchor?.detach() } catch (_: Throwable) {} }
                         )
                     }
                 } else {
-                    mainHandler.post {
-                        _toastMessage.tryEmit(tr("vm_toast_no_plane"))
+                    if (hitResult?.anchor != null) {
+                        try { hitResult.anchor.detach() } catch (_: Throwable) {}
+                    }
+                    val hasRecentMetricHit = (System.currentTimeMillis() - lastValidHitTimestampMs) <= 220L
+                    if (hitResult == null && livePtNow != null && camera.trackingState == TrackingState.TRACKING && activeTrackedPlanesCount >= 1 && _isMeasurementAvailable.value && hasRecentMetricHit) {
+                        val nextIndex = pointsSnapshotBeforeTap.size
+                        val charCode = ('A'.code + (nextIndex % 26)).toChar()
+                        val (labelText, toastText, isClosing) = buildPointPlacementMeta(_cameraSubMode.value, nextIndex, charCode)
+                        val namedP = livePtNow.copy(label = labelText)
+
+                        mainHandler.post {
+                            appendMeasuredPointOnMainThread(
+                                point = namedP,
+                                isClosingLine = isClosing,
+                                successToast = toastText,
+                                overflowToast = tr("vm_toast_max_pts")
+                            )
+                        }
+                    } else {
+                        mainHandler.post {
+                            _toastMessage.tryEmit(tr("vm_toast_no_plane"))
+                        }
                     }
                 }
             }
@@ -2553,19 +2658,22 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
         when (points.size) {
             0, 1 -> _autoDetectedType.value = "DISTANCE"
             2 -> {
-                // Check if vertical height
+                // Check if vertical height (via vertical plumb snap or steep vertical delta)
                 val p1 = points[0]
                 val p2 = points[1]
                 val dy = abs(p2.y - p1.y)
                 val dxz = sqrt((p2.x - p1.x) * (p2.x - p1.x) + (p2.z - p1.z) * (p2.z - p1.z))
-                if (dy > 0.35 && dy > dxz * 2.2) {
+                if ((_isVerticalGuideSnapped.value && dy > 0.03) ||
+                    (dxz < 0.03 && dy > 0.05) ||
+                    (dy > 0.35 && dy > dxz * 2.2)
+                ) {
                     _autoDetectedType.value = "HEIGHT"
                 } else {
                     _autoDetectedType.value = "DISTANCE"
                 }
             }
             else -> {
-                // 兩點成一線，不要有共用的點：預設距離模式下保持為獨立線段
+                // Keep 2-point line segments independent in merged Smart mode
                 _autoDetectedType.value = "DISTANCE"
             }
         }
@@ -2590,41 +2698,6 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
         }
         if (_surfaceTypeAtCenter.value != data.surfaceTypeAtCenter) _surfaceTypeAtCenter.value = data.surfaceTypeAtCenter
         _lightIntensity.value = data.lightIntensity
-        latestCameraWorldPos = Point3D(
-            x = data.cameraPoseX.toDouble(),
-            y = data.cameraPoseY.toDouble(),
-            z = data.cameraPoseZ.toDouble(),
-            isArPrecision = data.trackingState == TrackingState.TRACKING
-        )
-        if (data.trackingState != TrackingState.TRACKING || _cameraSubMode.value != 3) {
-            if (latestPointCloudSamples.isNotEmpty()) {
-                latestPointCloudSamples = emptyList()
-            }
-        } else {
-            val cloud = data.pointCloud
-            if (cloud != null && cloud.size >= 4) {
-                val sampled = ArrayList<Point3D>(minOf(64, cloud.size / 4))
-                val step = maxOf(1, (cloud.size / 4) / 64) * 4
-                var idx = 0
-                while (idx + 3 < cloud.size) {
-                    val conf = cloud[idx + 3]
-                    if (conf >= 0.2f) {
-                        sampled.add(
-                            Point3D(
-                                x = cloud[idx].toDouble(),
-                                y = cloud[idx + 1].toDouble(),
-                                z = cloud[idx + 2].toDouble(),
-                                isArPrecision = true
-                            )
-                        )
-                    }
-                    idx += step
-                }
-                if (sampled.isNotEmpty()) {
-                    latestPointCloudSamples = sampled
-                }
-            }
-        }
         
         // Filter tracking stability updates: prevent high-frequency StateFlow emissions on subtle float jitter
         val oldStab = _trackingStability.value
@@ -2883,12 +2956,6 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
                 val toast = if (isClosing) tr("vm_toast_height_done") else trFmt("vm_toast_height_base_fmt", charStr)
                 Triple(label, toast, isClosing)
             }
-            3 -> {
-                val isClosing = nextIndex % 2 == 1
-                val label = trFmt(if (isClosing) "vm_pt_box_end_fmt" else "vm_pt_box_start_fmt", charStr)
-                val toast = if (isClosing) tr("vm_toast_box_done") else trFmt("vm_toast_box_start_fmt", charStr)
-                Triple(label, toast, isClosing)
-            }
             4 -> {
                 val label = trFmt("vm_pt_circle_fmt", nextIndex + 1, charStr)
                 val toast = when (nextIndex) {
@@ -2914,9 +2981,24 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
             else -> {
                 val lineNum = (nextIndex / 2) + 1
                 val isClosing = nextIndex % 2 == 1
-                val role = tr(if (isClosing) "vm_role_end" else "vm_role_start")
-                val label = trFmt("vm_pt_line_fmt", lineNum, role, charStr)
-                val toast = if (isClosing) trFmt("vm_toast_line_done_fmt", lineNum) else trFmt("vm_toast_line_start_fmt", lineNum, charStr)
+                val isVertSnapped = isClosing && _isVerticalGuideSnapped.value
+                val role = tr(
+                    when {
+                        isVertSnapped -> "vm_pt_height_top_fmt"
+                        isClosing -> "vm_role_end"
+                        else -> "vm_role_start"
+                    }
+                )
+                val label = if (isVertSnapped) {
+                    trFmt("vm_pt_height_top_fmt", charStr)
+                } else {
+                    trFmt("vm_pt_line_fmt", lineNum, role, charStr)
+                }
+                val toast = when {
+                    isVertSnapped -> tr("vm_toast_height_done")
+                    isClosing -> trFmt("vm_toast_line_done_fmt", lineNum)
+                    else -> trFmt("vm_toast_line_start_fmt", lineNum, charStr)
+                }
                 Triple(label, toast, isClosing)
             }
         }
@@ -2928,11 +3010,6 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
         areaEpoch.incrementAndGet()
         areaGenerationJob?.cancel()
         areaGenerationJob = null
-        surroundEpoch.incrementAndGet()
-        surroundReconstructJob?.cancel()
-        surroundReconstructJob = null
-        _isReconstructingSurroundVolume.value = false
-        latestPointCloudSamples = emptyList()
         synchronized(pointsLock) {
             if (capturedPoints.isNotEmpty()) {
                 // Clear anchor handles on undo snapshot before detaching to prevent IllegalStateException after undo()
@@ -2948,13 +3025,11 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
         _liveAngleDegrees.value = null
         _autoDetectedType.value = "DISTANCE"
         _isSnapped.value = false
+        _isVerticalGuideSnapped.value = false
         _isImageEdgeSnapped.value = false
         _surfaceQuality.value = ArSurfaceQuality()
         sensorCorrectionEngine.resetBurstAveraging()
         modernArEngine.resetTemporalDepthBuffer()
-        surroundVolumeEngine.reset()
-        _surroundVolumeState.value = surroundVolumeEngine.currentState()
-        _surroundVolumeResult.value = null
         _aiAreaVertexState.value = AiAreaVertexUiState()
         triggerHapticFeedback()
     }
@@ -2974,11 +3049,13 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
      */
     fun releaseVulkanPipelineBuffers() {
         pendingHitTestQueue.set(null)
+        consecutiveStableMetricFrames = 0
         _liveTargetPoint.value = null
         _liveDistanceMeters.value = null
         _liveAngleDegrees.value = null
         _liveTargetScreenPos.value = null
         _isSnapped.value = false
+        _isVerticalGuideSnapped.value = false
         _isImageEdgeSnapped.value = false
         _isCameraFocusSettled.value = true
         _surfaceQuality.value = ArSurfaceQuality()
@@ -3053,7 +3130,7 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
                 }
             }
             manager.onBeforeCameraSwitch = {
-                modernArEngine.pause()
+                modernArEngine.pauseAsync()
             }
             manager.isArCoreResumedChecker = { modernArEngine.isSessionResumed }
             manager.onCaptureFocusStateChanged = { isSettled ->
@@ -3086,7 +3163,7 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun pauseArAndCamera(manager: com.example.logic.camera.HighSpeedCamera2Manager? = highSpeedCamera2Manager) {
-        modernArEngine.pause()
+        modernArEngine.pauseAsync()
         try {
             manager?.closeCamera()
         } catch (_: Exception) {}
@@ -3263,17 +3340,20 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
             cameraControl?.enableTorch(false)
         } catch (e: Exception) {}
         if (context != null) {
-            try {
-                val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
-                if (cameraManager != null) {
-                    val targetCameraId = cameraManager.cameraIdList.firstOrNull { id ->
-                        cameraManager.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            val appCtx = context.applicationContext
+            viewModelScope.launch(Dispatchers.IO) {
+                try {
+                    val cameraManager = appCtx.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
+                    if (cameraManager != null) {
+                        val targetCameraId = cameraManager.cameraIdList.firstOrNull { id ->
+                            cameraManager.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+                        }
+                        if (targetCameraId != null) {
+                            cameraManager.setTorchMode(targetCameraId, false)
+                        }
                     }
-                    if (targetCameraId != null) {
-                        cameraManager.setTorchMode(targetCameraId, false)
-                    }
-                }
-            } catch (e: Exception) {}
+                } catch (_: Exception) {}
+            }
         }
     }
 
@@ -3377,17 +3457,11 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
             val effectiveType = if (subMode == 0) _autoDetectedType.value else when (subMode) {
                 1 -> "AREA"
                 2 -> "HEIGHT"
-                3 -> "VOLUME"
                 4 -> "CIRCLE"
                 5 -> "ANGLE"
                 else -> "DISTANCE"
             }
 
-            val activeMeshVol = if (effectiveType == "VOLUME") {
-                _surroundVolumeResult.value?.takeIf { it.success }
-            } else {
-                null
-            }
             val (value, typeStr, autoTitle) = when (effectiveType) {
                 "AREA" -> {
                     val area = calculatePolygonArea()
@@ -3396,14 +3470,6 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
                 "HEIGHT" -> {
                     val height = calculateVerticalHeight()
                     Triple(height, "HEIGHT", trFmt("vm_rec_height_fmt", formatLength(height, unit), timeStr))
-                }
-                "VOLUME" -> {
-                    if (activeMeshVol != null) {
-                        Triple(activeMeshVol.volumeCubicMeters, "VOLUME", trFmt("vm_rec_vol_fmt", formatVolume(activeMeshVol.volumeCubicMeters, unit), timeStr))
-                    } else {
-                        val box = calculateBoundingBox()
-                        Triple(box.volume, "VOLUME", trFmt("vm_rec_vol_fmt", formatVolume(box.volume, unit), timeStr))
-                    }
                 }
                 "CIRCLE" -> {
                     val circle = calculateCircle()
@@ -3431,26 +3497,13 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
             if (value > 0.0 || hasMediaAttachment) {
                 val title = if (!customTitle.isNullOrBlank()) customTitle else autoTitle
                 val serializedPoints = getCapturedPointsSnapshot().serializePoints()
-                val effectivePointsData = if (serializedPoints.isBlank() && activeMeshVol != null && activeMeshVol.wireframeCorners.isNotEmpty()) {
-                    activeMeshVol.wireframeCorners.serializePoints()
-                } else {
-                    serializedPoints
-                }
-                val effectiveNotes = if (customNotes.isNullOrBlank() && activeMeshVol != null) {
-                    val dims = "${formatLength(activeMeshVol.lengthMeters, unit)} × ${formatLength(activeMeshVol.widthMeters, unit)} × ${formatLength(activeMeshVol.heightMeters, unit)}"
-                    val surfArea = formatArea(activeMeshVol.surfaceAreaSqMeters, unit)
-                    val watertightTag = if (activeMeshVol.isWatertight) "Watertight" else "Open"
-                    "$dims · $surfArea · ${activeMeshVol.occupiedVoxelCount} voxels · $watertightTag"
-                } else {
-                    customNotes
-                }
                 val record = MeasureRecord(
                     title = title,
                     value = value,
                     unit = if (effectiveType == "ANGLE") "°" else unit,
                     type = typeStr,
-                    notes = effectiveNotes,
-                    pointsData = effectivePointsData,
+                    notes = customNotes,
+                    pointsData = serializedPoints,
                     imagePath = imagePath,
                     videoPath = videoPath
                 )
@@ -3479,7 +3532,6 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
         val effectiveType = if (subMode == 0) _autoDetectedType.value else when (subMode) {
             1 -> "AREA"
             2 -> "HEIGHT"
-            3 -> "VOLUME"
             4 -> "CIRCLE"
             5 -> "ANGLE"
             else -> "DISTANCE"
@@ -3487,10 +3539,6 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
         return when (effectiveType) {
             "AREA" -> formatArea(calculatePolygonArea(), unit)
             "HEIGHT" -> formatLength(calculateVerticalHeight(), unit)
-            "VOLUME" -> {
-                val meshVol = _surroundVolumeResult.value?.takeIf { it.success }?.volumeCubicMeters
-                formatVolume(meshVol ?: calculateBoundingBox().volume, unit)
-            }
             "CIRCLE" -> trFmt("ar_summary_diam_fmt", formatLength(calculateCircle()?.diameter ?: 0.0, unit))
             "ANGLE" -> "${Math.round(calculateAngle())}°"
             else -> formatLength(calculateTotalDistance(), unit)
@@ -3531,51 +3579,42 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun saveLevelRecord(
-        pitchDeg: Float,
-        rollDeg: Float,
-        modeName: String,
-        toleranceDeg: Float,
-        customNotes: String? = null,
-        onSaved: ((MeasureRecord) -> Unit)? = null
-    ) {
-        viewModelScope.launch {
-            val timeStr = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
-            val dev = kotlin.math.sqrt((pitchDeg * pitchDeg + rollDeg * rollDeg).toDouble())
-            val isLevel = dev <= toleranceDeg
-            val statusStr = if (isLevel) {
-                trFmt("vm_rec_level_ok_fmt", toleranceDeg.toString())
-            } else {
-                trFmt("vm_rec_level_dev_fmt", dev)
-            }
-            val title = trFmt("vm_rec_level_title_fmt", modeName, statusStr, timeStr)
-            val notes = customNotes ?: trFmt("vm_rec_level_notes_fmt", toleranceDeg.toString())
-            val record = MeasureRecord(
-                title = title,
-                value = dev,
-                unit = "°",
-                type = "LEVEL",
-                notes = notes,
-                imagePath = null
-            )
-            try {
-                withContext(Dispatchers.IO) {
-                    repository.insert(record)
-                }
-                _lastSavedRecord.value = record
-                _toastMessage.tryEmit(trFmt("vm_toast_saved_fmt", title))
-                onSaved?.invoke(record)
-                triggerHapticFeedback(HapticType.DOUBLE)
-            } catch (e: Exception) {
-                _toastMessage.tryEmit(trFmt("vm_toast_save_failed_fmt", e.localizedMessage ?: ""))
-            }
-        }
-    }
-
     fun updateRecordNotes(record: MeasureRecord, newNotes: String) {
         viewModelScope.launch {
             try {
                 val updated = record.copy(notes = newNotes)
+                withContext(Dispatchers.IO) {
+                    repository.insert(updated)
+                }
+                _toastMessage.tryEmit(tr("vm_toast_notes_updated"))
+            } catch (e: Exception) {
+                _toastMessage.tryEmit(trFmt("vm_toast_notes_failed_fmt", e.localizedMessage ?: ""))
+            }
+        }
+    }
+
+    fun updateRecordTitle(record: MeasureRecord, newTitle: String) {
+        val trimmed = newTitle.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            try {
+                val updated = record.copy(title = trimmed)
+                withContext(Dispatchers.IO) {
+                    repository.insert(updated)
+                }
+                _toastMessage.tryEmit(tr("hist_title_updated"))
+            } catch (e: Exception) {
+                _toastMessage.tryEmit(trFmt("vm_toast_notes_failed_fmt", e.localizedMessage ?: ""))
+            }
+        }
+    }
+
+    fun updateRecordTitleAndNotes(record: MeasureRecord, newTitle: String, newNotes: String?) {
+        val trimmedTitle = newTitle.trim().ifEmpty { record.title }
+        val normalizedNotes = newNotes?.trim()?.takeIf { it.isNotEmpty() }
+        viewModelScope.launch {
+            try {
+                val updated = record.copy(title = trimmedTitle, notes = normalizedNotes)
                 withContext(Dispatchers.IO) {
                     repository.insert(updated)
                 }
@@ -3666,7 +3705,7 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     // =========================================================================
-    // AI Model Repository, Inference Host, Area AI Vertices & Surround Volume
+    // AI Model Repository, Inference Host & Area AI Vertices
     // =========================================================================
 
     fun refreshAiModelManifest() {
@@ -3775,7 +3814,7 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
                     val ray = if (ArMath.isMatrixValid(viewM) && ArMath.isMatrixValid(projM)) {
                         val scaledX = (px.x.toDouble() / maskWidth.coerceAtLeast(1)) * w
                         val scaledY = (px.y.toDouble() / maskHeight.coerceAtLeast(1)) * h
-                        SurroundCameraHelper.pixelToWorldRay(scaledX, scaledY, viewM, projM, w, h)
+                        CameraRayHelper.pixelToWorldRay(scaledX, scaledY, viewM, projM, w, h)
                     } else null
 
                     if (ray != null) {
@@ -3955,205 +3994,6 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
         triggerHapticFeedback(HapticType.SNAP)
     }
 
-    // -------------------------------------------------------------------------
-    // Phase 1 Surround 3D Mesh Volume Capture & Reconstruction (SubMode == 3)
-    // -------------------------------------------------------------------------
-
-    fun lockSurroundVolumeCenterAnchor(
-        anchorOverride: Point3D? = null,
-        planeSamplesOverride: List<Point3D>? = null
-    ) {
-        surroundEpoch.incrementAndGet()
-        surroundReconstructJob?.cancel()
-        surroundReconstructJob = null
-        _isReconstructingSurroundVolume.value = false
-
-        val anchor = anchorOverride
-            ?: _liveTargetPoint.value
-            ?: getCapturedPointsSnapshot().firstOrNull()
-            ?: Point3D(0.0, -0.45, -1.2, isArPrecision = !_isCameraSimulationActive.value)
-
-        val groundSamples = planeSamplesOverride ?: buildList {
-            _detectedPlanes.value.filter { it.isTracking }.forEach { plane ->
-                val pose = plane.centerPose
-                add(Point3D(pose.tx().toDouble(), pose.ty().toDouble(), pose.tz().toDouble(), isArPrecision = true))
-                val poly = plane.polygonVertices
-                var i = 0
-                while (i + 1 < poly.size && size < 48) {
-                    val w = pose.transformPoint(floatArrayOf(poly[i], 0f, poly[i + 1]))
-                    add(Point3D(w[0].toDouble(), w[1].toDouble(), w[2].toDouble(), isArPrecision = true))
-                    i += 2
-                }
-            }
-            if (isEmpty()) {
-                addAll(latestPointCloudSamples.filter { abs(it.y - anchor.y) < 0.08 })
-            }
-        }
-
-        val state = surroundVolumeEngine.lockCenterAnchor(
-            anchor = anchor,
-            supportingPlaneSamples = groundSamples
-        )
-        _surroundVolumeState.value = state
-        _surroundVolumeResult.value = null
-        triggerHapticFeedback(HapticType.HEAVY)
-    }
-
-    private fun buildLiveForegroundEnvelopePoints(
-        anchor: Point3D,
-        filteredLiveSamples: List<Point3D>,
-        planeY: Double
-    ): List<Point3D> {
-        val target = _liveTargetPoint.value
-        val dx = if (target != null && target.x.isFinite() && abs(target.x - anchor.x) in 0.04..0.60) {
-            abs(target.x - anchor.x).coerceIn(0.07, 0.25)
-        } else {
-            0.09
-        }
-        val dz = if (target != null && target.z.isFinite() && abs(target.z - anchor.z) in 0.04..0.60) {
-            abs(target.z - anchor.z).coerceIn(0.07, 0.25)
-        } else {
-            0.09
-        }
-        val targetTopOffset = if (target != null && target.y.isFinite()) {
-            (target.y - planeY).takeIf { it in 0.08..0.90 }
-        } else {
-            null
-        }
-        val height = targetTopOffset ?: 0.22
-        val baseY = planeY.coerceAtLeast(anchor.y - 0.02)
-
-        val envelope = ArrayList<Point3D>(filteredLiveSamples.size + 18)
-        envelope.addAll(filteredLiveSamples)
-        val yLevels = doubleArrayOf(baseY + 0.03, baseY + height * 0.52, baseY + height)
-        for (yVal in yLevels) {
-            envelope.add(Point3D(anchor.x, yVal, anchor.z, isArPrecision = anchor.isArPrecision))
-            envelope.add(Point3D(anchor.x - dx, yVal, anchor.z - dz, isArPrecision = anchor.isArPrecision))
-            envelope.add(Point3D(anchor.x + dx, yVal, anchor.z - dz, isArPrecision = anchor.isArPrecision))
-            envelope.add(Point3D(anchor.x + dx, yVal, anchor.z + dz, isArPrecision = anchor.isArPrecision))
-            envelope.add(Point3D(anchor.x - dx, yVal, anchor.z + dz, isArPrecision = anchor.isArPrecision))
-        }
-        envelope.add(Point3D(anchor.x, baseY + height * 0.35, anchor.z - dz, isArPrecision = anchor.isArPrecision))
-        envelope.add(Point3D(anchor.x, baseY + height * 0.35, anchor.z + dz, isArPrecision = anchor.isArPrecision))
-        envelope.add(Point3D(anchor.x + dx, baseY + height * 0.35, anchor.z, isArPrecision = anchor.isArPrecision))
-        return envelope
-    }
-
-    fun captureSurroundVolumeKeyframe(
-        depthPointsOverride: List<Point3D>? = null,
-        maskOverride: FloatArray? = null,
-        lightOverride: Float? = null,
-        isTrackingNormalOverride: Boolean? = null,
-        driftMetersOverride: Double? = null,
-        viewMatrixOverride: FloatArray? = null,
-        projectionMatrixOverride: FloatArray? = null,
-        cameraPositionOverride: Point3D? = null
-    ): SurroundCaptureStatus {
-        val viewM = (viewMatrixOverride ?: _viewMatrix.value).copyOf()
-        val projM = (projectionMatrixOverride ?: _projectionMatrix.value).copyOf()
-        val camPos = cameraPositionOverride ?: if (ArMath.isMatrixValid(viewM)) {
-            val cx = -(viewM[0] * viewM[12] + viewM[1] * viewM[13] + viewM[2] * viewM[14]).toDouble()
-            val cy = -(viewM[4] * viewM[12] + viewM[5] * viewM[13] + viewM[6] * viewM[14]).toDouble()
-            val cz = -(viewM[8] * viewM[12] + viewM[9] * viewM[13] + viewM[10] * viewM[14]).toDouble()
-            Point3D(cx, cy, cz, isArPrecision = true)
-        } else {
-            latestCameraWorldPos
-        }
-
-        val currentEngineState = surroundVolumeEngine.currentState()
-        val anchor = currentEngineState.centerAnchor ?: _liveTargetPoint.value
-        val depthPts = when {
-            depthPointsOverride != null -> depthPointsOverride
-            maskOverride != null -> latestPointCloudSamples
-            anchor != null -> {
-                val planeY = currentEngineState.supportingPlane?.py ?: anchor.y
-                val combinedSamples = latestPointCloudSamples + getCapturedPointsSnapshot()
-                val filteredSamples = combinedSamples.filter { pt ->
-                    pt.x.isFinite() && pt.y.isFinite() && pt.z.isFinite() &&
-                        ArMath.distance(pt, anchor) <= 2.5 &&
-                        pt.y >= planeY - 0.05
-                }
-                if (filteredSamples.size >= 8) {
-                    filteredSamples
-                } else {
-                    buildLiveForegroundEnvelopePoints(anchor, filteredSamples, planeY)
-                }
-            }
-            else -> emptyList()
-        }
-
-        val stability = _trackingStability.value
-        val trackingOk = isTrackingNormalOverride ?: (
-            (_arTrackingState.value == TrackingState.TRACKING && stability.level != StabilityLevel.POOR) ||
-                _isCameraSimulationActive.value
-            )
-        val driftMeters = driftMetersOverride ?: if (stability.isDriftRisk) 0.06 else 0.005
-        val light = lightOverride ?: _lightIntensity.value
-
-        val frameId = "kf_${System.currentTimeMillis()}"
-        val keyframe = SurroundKeyframe(
-            id = frameId,
-            cameraPosition = camPos,
-            viewMatrix = if (ArMath.isMatrixValid(viewM)) viewM else FloatArray(16).apply { this[0] = 1f; this[5] = 1f; this[10] = 1f; this[15] = 1f },
-            projectionMatrix = if (ArMath.isMatrixValid(projM)) projM else FloatArray(16).apply { this[0] = 1.73f; this[5] = 1.73f; this[10] = -1.005f; this[11] = -1f; this[14] = -0.1f },
-            imageWidth = displayWidth.coerceAtLeast(320),
-            imageHeight = displayHeight.coerceAtLeast(240),
-            foregroundMask = maskOverride,
-            depthPointsWorld = depthPts,
-            lightIntensity = light,
-            isTrackingNormal = trackingOk,
-            anchorDriftMeters = driftMeters
-        )
-        val status = surroundVolumeEngine.addKeyframe(keyframe)
-        _surroundVolumeState.value = surroundVolumeEngine.currentState()
-        triggerHapticFeedback(if (status.accepted) HapticType.CLICK else HapticType.SNAP)
-        if (!status.accepted) {
-            _toastMessage.tryEmit(status.guidanceMessage)
-        }
-        return status
-    }
-
-    fun reconstructSurroundVolumeMesh() {
-        if (_isReconstructingSurroundVolume.value) return
-        val epoch = surroundEpoch.get()
-        surroundReconstructJob = viewModelScope.launch {
-            _isReconstructingSurroundVolume.value = true
-            try {
-                val scale = scaleCalibrationFactor.value.toDouble()
-                val res = withContext(Dispatchers.Default) {
-                    surroundVolumeEngine.reconstructVolume(scaleCalibrationFactor = scale)
-                }
-                if (surroundEpoch.get() != epoch) return@launch
-                _surroundVolumeResult.value = res
-                _surroundVolumeState.value = surroundVolumeEngine.currentState()
-                if (res.success && res.wireframeCorners.size >= 2) {
-                    _isMeasurementAvailable.value = true
-                    triggerHapticFeedback(HapticType.DOUBLE)
-                } else {
-                    _toastMessage.tryEmit(res.message)
-                }
-            } catch (ce: CancellationException) {
-                throw ce
-            } finally {
-                if (surroundEpoch.get() == epoch) {
-                    _isReconstructingSurroundVolume.value = false
-                }
-            }
-        }
-    }
-
-    fun resetSurroundVolume() {
-        surroundEpoch.incrementAndGet()
-        surroundReconstructJob?.cancel()
-        surroundReconstructJob = null
-        _isReconstructingSurroundVolume.value = false
-        latestPointCloudSamples = emptyList()
-        surroundVolumeEngine.reset()
-        _surroundVolumeState.value = surroundVolumeEngine.currentState()
-        _surroundVolumeResult.value = null
-        triggerHapticFeedback(HapticType.CLICK)
-    }
-
     @Volatile
     private var hasCompletedInitialResume = false
     @Volatile
@@ -4206,7 +4046,7 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
         hasCompletedInitialResume = true
         hasPausedSinceLastResume = false
 
-        syncWithSystemLocale()
+        syncWithSystemLocaleAsync()
         if (shouldSyncPrefsFromDisk) {
             syncAllPreferencesFromDisk(consumePendingWelcome = true)
         }
@@ -4229,9 +4069,6 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
         areaEpoch.incrementAndGet()
         areaGenerationJob?.cancel()
         areaGenerationJob = null
-        surroundEpoch.incrementAndGet()
-        surroundReconstructJob?.cancel()
-        surroundReconstructJob = null
         aiModelRepository.cancelAllDownloads()
         mainHandler.removeCallbacksAndMessages(null)
         try {

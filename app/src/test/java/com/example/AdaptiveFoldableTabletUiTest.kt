@@ -33,7 +33,6 @@ import com.example.ui.components.RulerComponent
 import com.example.ui.screens.HistoryTwoPaneWorkspace
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.MyApplicationTheme
-import com.example.ui.viewmodel.MeasureViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -128,8 +127,6 @@ class AdaptiveFoldableTabletUiTest {
                     },
                     cameraLabel = "AR 測量",
                     rulerLabel = "螢幕尺",
-                    selectedUnit = "cm",
-                    onSelectUnit = {},
                     isTorchOn = false,
                     onToggleTorch = {},
                     recordCount = 3,
@@ -145,6 +142,7 @@ class AdaptiveFoldableTabletUiTest {
         composeTestRule.onNodeWithText("AR 測量").assertIsDisplayed()
         composeTestRule.onNodeWithText("螢幕尺").assertIsDisplayed()
         composeTestRule.onAllNodesWithTag("rail_item_level").assertCountEquals(0)
+        composeTestRule.onAllNodesWithTag("rail_unit_button").assertCountEquals(0)
         // History button is visible while AR measurement mode (0) is active
         composeTestRule.onNodeWithTag("rail_history_button").performClick()
         composeTestRule.onNodeWithTag("rail_item_ruler").performClick()

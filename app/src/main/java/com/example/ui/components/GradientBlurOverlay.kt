@@ -9,7 +9,6 @@ import android.view.WindowManager
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -19,19 +18,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asComposeRenderEffect
-import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
-import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -513,7 +507,7 @@ fun Modifier.progressiveGlass(
     backdropState: GradientBlurBackdropState? = null,
     direction: BlurDirection = BlurDirection.BOTTOM_TO_TOP,
     maxBlurRadius: Dp = 24.dp,
-    tintColor: Color = Color(0xCC0F172A),
+    tintColor: Color = com.example.ui.theme.FrostedDarkTint,
     shape: Shape = RoundedCornerShape(20.dp),
     borderColor: Color = Color.White.copy(alpha = 0.16f)
 ): Modifier = this
@@ -628,31 +622,31 @@ fun GradientBlurScrim(
     blurRadius: Dp = 16.dp
 ) {
     val progressiveBrush = remember(isTop, baseColor, isDark, backdropState != null) {
-        // Keep optical scrim compact near the edge so central camera view stays unobstructed
+        // Protective edge gradient scrim so HUD chips and typography remain legible over bright backgrounds
         val maxAlpha = if (backdropState != null) {
-            if (isDark) 0.42f else 0.38f
+            if (isDark) 0.56f else 0.50f
         } else {
-            if (isDark) 0.66f else 0.60f
+            if (isDark) 0.80f else 0.74f
         }
 
         if (isTop) {
             Brush.verticalGradient(
                 0.00f to baseColor.copy(alpha = maxAlpha),
-                0.18f to baseColor.copy(alpha = maxAlpha * 0.78f),
-                0.38f to baseColor.copy(alpha = maxAlpha * 0.46f),
-                0.56f to baseColor.copy(alpha = maxAlpha * 0.20f),
-                0.72f to baseColor.copy(alpha = maxAlpha * 0.05f),
-                0.85f to Color.Transparent,
+                0.22f to baseColor.copy(alpha = maxAlpha * 0.84f),
+                0.45f to baseColor.copy(alpha = maxAlpha * 0.56f),
+                0.66f to baseColor.copy(alpha = maxAlpha * 0.28f),
+                0.84f to baseColor.copy(alpha = maxAlpha * 0.08f),
+                0.96f to Color.Transparent,
                 1.00f to Color.Transparent
             )
         } else {
             Brush.verticalGradient(
                 0.00f to Color.Transparent,
-                0.15f to Color.Transparent,
-                0.28f to baseColor.copy(alpha = maxAlpha * 0.05f),
-                0.44f to baseColor.copy(alpha = maxAlpha * 0.20f),
-                0.62f to baseColor.copy(alpha = maxAlpha * 0.46f),
-                0.82f to baseColor.copy(alpha = maxAlpha * 0.78f),
+                0.04f to Color.Transparent,
+                0.16f to baseColor.copy(alpha = maxAlpha * 0.08f),
+                0.34f to baseColor.copy(alpha = maxAlpha * 0.28f),
+                0.55f to baseColor.copy(alpha = maxAlpha * 0.56f),
+                0.78f to baseColor.copy(alpha = maxAlpha * 0.84f),
                 1.00f to baseColor.copy(alpha = maxAlpha)
             )
         }

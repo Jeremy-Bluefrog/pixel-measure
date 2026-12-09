@@ -15,6 +15,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -31,6 +32,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -56,8 +59,10 @@ import com.example.ui.adaptive.LocalAdaptiveWindowState
 import com.example.ui.adaptive.rememberLocalHingeTracker
 import com.example.ui.i18n.tr
 import com.example.ui.viewmodel.MeasureViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -145,7 +150,7 @@ fun ModernArCameraView(
                             cameraId = viewModel.modernArEngine.selectedCameraId,
                             imageSize = viewModel.modernArEngine.selectedCameraImageSize,
                             fpsRange = viewModel.modernArEngine.selectedCameraFpsRange,
-                            onBeforeCloseCamera = { viewModel.modernArEngine.pause() }
+                            onBeforeCloseCamera = { viewModel.modernArEngine.pauseAsync() }
                         ) { isHighSpeed, size ->
                             android.util.Log.i("CameraView", "Reconnected SharedCamera session. HighSpeed=$isHighSpeed, Size=${size.width}x${size.height}")
                             tv.post {
@@ -253,11 +258,19 @@ fun ModernArCameraView(
                         viewModel.onResume()
                         modernArVulkanViewRef?.onResume()
                         if (hasCameraPermission) {
-                            if (viewModel.isCameraSimulationActive.value && hasHardwareCamera(context)) {
-                                viewModel.setCameraSimulationActive(false)
-                            }
                             val tv = textureViewRef
-                            if (tv != null && tv.isAvailable && !camera2Manager.isCameraActiveOrOpening()) {
+                            if (viewModel.isCameraSimulationActive.value) {
+                                coroutineScope.launch {
+                                    val hasHwCam = withContext(Dispatchers.IO) { hasHardwareCamera(context) }
+                                    if (hasHwCam) {
+                                        viewModel.setCameraSimulationActive(false)
+                                    }
+                                    val currentTv = textureViewRef
+                                    if (currentTv != null && currentTv.isAvailable && !camera2Manager.isCameraActiveOrOpening()) {
+                                        startCameraAndArPipeline(currentTv)
+                                    }
+                                }
+                            } else if (tv != null && tv.isAvailable && !camera2Manager.isCameraActiveOrOpening()) {
                                 startCameraAndArPipeline(tv)
                             }
                         }
@@ -406,16 +419,44 @@ fun ModernArCameraView(
 
         val liveViewportContent = remember {
             movableContentOf {
+                val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+                var tapFeedbackOffset by remember { mutableStateOf<Offset?>(null) }
+                val tapFeedbackProgress = remember { Animatable(0f) }
+                val currentIsTakingPhoto by rememberUpdatedState(isTakingPhoto)
+                val currentIsArOverlayOpen by rememberUpdatedState(isArOverlayOpen)
+
+                LaunchedEffect(tapFeedbackOffset) {
+                    if (tapFeedbackOffset != null) {
+                        tapFeedbackProgress.snapTo(0f)
+                        tapFeedbackProgress.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)
+                        )
+                        tapFeedbackOffset = null
+                    }
+                }
+
                 BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxSize()
+                        .testTag("ar_live_viewport")
+                        .pointerInput(viewModel) {
+                            detectTapGestures { offset ->
+                                if (!currentIsTakingPhoto && !currentIsArOverlayOpen) {
+                                    if (viewModel.isMeasurementAvailable.value || viewModel.isCameraSimulationActive.value) {
+                                        tapFeedbackOffset = offset
+                                    }
+                                    viewModel.requestHitTest(offset.x, offset.y)
+                                }
+                            }
+                        }
                 ) {
                     val viewportPxW = with(density) { maxWidth.roundToPx() }
                     val viewportPxH = with(density) { maxHeight.roundToPx() }
-                    val currentRotation = getDisplayRotation(context)
 
-                    LaunchedEffect(viewportPxW, viewportPxH, currentRotation, adaptiveState.posture) {
+                    LaunchedEffect(viewportPxW, viewportPxH, configuration.orientation, adaptiveState.posture) {
                         if (viewportPxW > 0 && viewportPxH > 0) {
+                            val currentRotation = getDisplayRotation(context)
                             viewModel.updateDisplayGeometry(currentRotation, viewportPxW, viewportPxH)
                             viewModel.modernArEngine.setDisplayGeometry(currentRotation, viewportPxW, viewportPxH)
                             textureViewRef?.let { tv ->
@@ -557,6 +598,32 @@ fun ModernArCameraView(
                         viewModel = viewModel,
                         isPaused = isObscuredByFullscreenOverlay
                     )
+
+                    // 2.5 Tap-to-place ripple feedback ring
+                    tapFeedbackOffset?.let { tapCenter ->
+                        val p = tapFeedbackProgress.value
+                        val ringColor = MaterialTheme.colorScheme.primary
+                        androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+                            val outerRadius = (12.dp.toPx() + 26.dp.toPx() * p)
+                            val alpha = (1f - p).coerceIn(0f, 1f)
+                            drawCircle(
+                                color = ringColor.copy(alpha = 0.24f * alpha),
+                                radius = outerRadius,
+                                center = tapCenter
+                            )
+                            drawCircle(
+                                color = ringColor.copy(alpha = 0.92f * alpha),
+                                radius = outerRadius,
+                                center = tapCenter,
+                                style = Stroke(width = 2.dp.toPx())
+                            )
+                            drawCircle(
+                                color = ringColor.copy(alpha = alpha),
+                                radius = 3.5.dp.toPx(),
+                                center = tapCenter
+                            )
+                        }
+                    }
 
                     // 3. Shutter Flash Effect
                     if (isShutterFlash) {
@@ -752,11 +819,11 @@ fun ModernArCameraView(
                         GradientBlurScrim(
                             isTop = true,
                             backdropState = null,
-                            blurRadius = 16.dp,
+                            blurRadius = 18.dp,
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
                                 .fillMaxWidth()
-                                .height(84.dp)
+                                .height(116.dp)
                                 .testTag("ar_top_gradient_blur_scrim")
                         )
 
@@ -779,11 +846,11 @@ fun ModernArCameraView(
                         GradientBlurScrim(
                             isTop = false,
                             backdropState = null,
-                            blurRadius = 18.dp,
+                            blurRadius = 20.dp,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
-                                .height(104.dp + bottomPadding)
+                                .height(132.dp + bottomPadding)
                                 .testTag("ar_bottom_gradient_blur_scrim")
                         )
 
@@ -965,6 +1032,7 @@ private fun ArTopHudHost(
     val arCoreStatus by viewModel.arCoreStatus.collectAsStateWithLifecycle()
     val arCoreStatusMessage by viewModel.arCoreStatusMessage.collectAsStateWithLifecycle()
     val trackingStability by viewModel.trackingStability.collectAsStateWithLifecycle()
+    val topHudScope = rememberCoroutineScope()
 
     val capturedPoints = viewModel.capturedPoints
     val hasCapturedPoints by remember { derivedStateOf { capturedPoints.isNotEmpty() } }
@@ -1023,14 +1091,26 @@ private fun ArTopHudHost(
                         }
                     },
                     onRetryClick = {
-                        if (isCameraSimulationActive && hasHardwareCamera(context)) {
-                            viewModel.setCameraSimulationActive(false)
-                        }
-                        val tv = textureViewRef()
-                        if (tv != null && tv.isAvailable) {
-                            startCameraAndArPipeline(tv)
+                        if (isCameraSimulationActive) {
+                            topHudScope.launch {
+                                val hasHwCam = withContext(Dispatchers.IO) { hasHardwareCamera(context) }
+                                if (hasHwCam) {
+                                    viewModel.setCameraSimulationActive(false)
+                                }
+                                val tv = textureViewRef()
+                                if (tv != null && tv.isAvailable) {
+                                    startCameraAndArPipeline(tv)
+                                } else {
+                                    viewModel.checkAndInitArCore(hostActivity, forceRetry = true)
+                                }
+                            }
                         } else {
-                            viewModel.checkAndInitArCore(hostActivity, forceRetry = true)
+                            val tv = textureViewRef()
+                            if (tv != null && tv.isAvailable) {
+                                startCameraAndArPipeline(tv)
+                            } else {
+                                viewModel.checkAndInitArCore(hostActivity, forceRetry = true)
+                            }
                         }
                     }
                 )
@@ -1088,11 +1168,6 @@ private fun ArBottomDeckHost(
                 viewModel = viewModel,
                 viewportWidthPx = tv?.width?.takeIf { it > 0 } ?: 1080,
                 viewportHeightPx = tv?.height?.takeIf { it > 0 } ?: 1920,
-                modifier = Modifier.padding(horizontal = 16.dp)
-            )
-        } else if (!guidedCalibration.isActive && subMode == 3) {
-            SurroundVolumeHud(
-                viewModel = viewModel,
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
         }

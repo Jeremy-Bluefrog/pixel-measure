@@ -3,15 +3,18 @@ package com.example.ui.screens
 import android.content.Intent
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
+import android.media.MediaPlayer
 import android.net.Uri
 import android.widget.FrameLayout
 import android.widget.VideoView
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
@@ -22,6 +25,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -34,14 +40,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -66,10 +78,12 @@ import com.example.ui.theme.groupedItemShape
 import com.example.ui.theme.rememberExpressiveConnectedShape
 import com.example.ui.viewmodel.MeasureViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.*
+import kotlin.math.abs
 
 private object VideoThumbnailCache {
     private const val MAX_CACHE_BYTES = 8 * 1024 * 1024 // 8 MB cap
@@ -145,6 +159,151 @@ private fun resolvePlayableVideoUri(rawPath: String?): Uri? {
     } else {
         val f = File(rawPath)
         if (f.exists()) Uri.fromFile(f) else null
+    }
+}
+
+private fun resolveImageFileIfExists(rawPath: String?): File? {
+    return rawPath
+        ?.takeIf { !it.endsWith(".mp4", ignoreCase = true) }
+        ?.let { File(it) }
+        ?.takeIf { it.exists() }
+}
+
+private fun hasRecordMedia(record: MeasureRecord): Boolean {
+    val hasVideo = !record.videoPath.isNullOrBlank() ||
+        record.imagePath?.endsWith(".mp4", ignoreCase = true) == true
+    val hasImage = !record.imagePath.isNullOrBlank() &&
+        !record.imagePath.endsWith(".mp4", ignoreCase = true)
+    return hasVideo || hasImage
+}
+
+private fun formatPlaybackDuration(ms: Int): String {
+    val totalSec = (ms.coerceAtLeast(0) / 1000)
+    val mins = totalSec / 60
+    val secs = totalSec % 60
+    return String.format(Locale.US, "%02d:%02d", mins, secs)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HistoryFullScreenPage(
+    records: List<MeasureRecord>,
+    viewModel: MeasureViewModel,
+    onSelectRecord: (MeasureRecord) -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val currentLang by viewModel.currentLanguage.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var showClearConfirm by remember { mutableStateOf(false) }
+
+    val arRecords = remember(records) {
+        records.filter { it.type != "RULER" && it.type != "LEVEL" }
+    }
+
+    CompositionLocalProvider(LocalAppLanguage provides currentLang) {
+        Scaffold(
+            modifier = modifier
+                .fillMaxSize()
+                .testTag("history_fullscreen_page"),
+            containerColor = MaterialTheme.colorScheme.surface,
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = tr("hist_header_fmt", arRecords.size),
+                            fontFamily = GoogleSansRounded,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    navigationIcon = {
+                        IconButton(
+                            onClick = onClose,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("history_page_back_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = tr("hist_close_desc")
+                            )
+                        }
+                    },
+                    actions = {
+                        if (arRecords.isNotEmpty()) {
+                            IconButton(
+                                onClick = { ShareUtility.exportAllRecordsCsv(context, arRecords, currentLang) },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("history_export_csv_button")
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.FileUpload,
+                                    contentDescription = tr("hist_export_csv"),
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            IconButton(
+                                onClick = { showClearConfirm = true },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("history_clear_all_button")
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.DeleteSweep,
+                                    contentDescription = tr("clear_all"),
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    )
+                )
+            }
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                HistorySheetContent(
+                    records = records,
+                    viewModel = viewModel,
+                    onSelectRecord = onSelectRecord,
+                    onClose = onClose,
+                    isFullScreenPage = true,
+                    showHeader = false
+                )
+            }
+        }
+
+        if (showClearConfirm) {
+            AlertDialog(
+                onDismissRequest = { showClearConfirm = false },
+                title = { Text(tr("hist_clear_title"), fontWeight = FontWeight.Bold) },
+                text = { Text(tr("hist_clear_msg")) },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            viewModel.clearAllRecords()
+                            showClearConfirm = false
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                    ) {
+                        Text(tr("hist_clear_confirm_btn"))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showClearConfirm = false }) {
+                        Text(tr("cancel"))
+                    }
+                }
+            )
+        }
     }
 }
 
@@ -316,6 +475,7 @@ fun HistoryTwoPaneWorkspace(
 
                         RecordDetailPaneContent(
                             record = activeRecord,
+                            allRecords = arRecords,
                             viewModel = viewModel,
                             onAfterDelete = {
                                 val next = arRecords.firstOrNull { it.id != activeRecord.id }
@@ -375,7 +535,9 @@ fun HistorySheetContent(
     onSelectRecord: (MeasureRecord) -> Unit,
     onClose: () -> Unit,
     selectedRecordId: Int? = null,
-    isTwoPaneMode: Boolean = false
+    isTwoPaneMode: Boolean = false,
+    isFullScreenPage: Boolean = false,
+    showHeader: Boolean = true
 ) {
     val currentLang by viewModel.currentLanguage.collectAsStateWithLifecycle()
     CompositionLocalProvider(LocalAppLanguage provides currentLang) {
@@ -383,6 +545,7 @@ fun HistorySheetContent(
     var selectedCategory by rememberSaveable { mutableStateOf("ALL") }
     var showClearConfirm by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val fillHeightLayout = isTwoPaneMode || isFullScreenPage
 
     // Exclude Screen Ruler and Spirit Level entries cleanly
     val arRecords = remember(records) {
@@ -392,12 +555,9 @@ fun HistorySheetContent(
     val categories = remember(currentLang) {
         listOf(
             "ALL" to TranslationManager.getString("hist_filter_all", currentLang),
-            "DISTANCE" to TranslationManager.getString("hist_filter_distance", currentLang),
-            "CIRCLE" to TranslationManager.getString("hist_filter_circle", currentLang),
-            "AREA" to TranslationManager.getString("hist_filter_area", currentLang),
-            "HEIGHT" to TranslationManager.getString("hist_filter_height", currentLang),
-            "VOLUME" to TranslationManager.getString("hist_filter_volume", currentLang),
-            "ANGLE" to TranslationManager.getString("hist_filter_angle", currentLang)
+            "LINEAR" to TranslationManager.getString("hist_filter_linear", currentLang),
+            "GEOMETRY" to TranslationManager.getString("hist_filter_geometry", currentLang),
+            "MEDIA" to TranslationManager.getString("hist_filter_media", currentLang)
         )
     }
 
@@ -405,8 +565,10 @@ fun HistorySheetContent(
         arRecords.filter { record ->
             val matchesCategory = when (selectedCategory) {
                 "ALL" -> true
-                "DISTANCE" -> record.type != "CIRCLE" && record.type != "AREA" && record.type != "HEIGHT" && record.type != "VOLUME" && record.type != "ANGLE"
-                else -> record.type == selectedCategory
+                "LINEAR" -> record.type == "DISTANCE" || record.type == "CAM" || record.type == "HEIGHT" || record.type.isEmpty()
+                "GEOMETRY" -> record.type == "AREA" || record.type == "CIRCLE" || record.type == "ANGLE"
+                "MEDIA" -> hasRecordMedia(record)
+                else -> true
             }
             val matchesSearch = searchQuery.isBlank() ||
                 record.title.contains(searchQuery, ignoreCase = true) ||
@@ -420,52 +582,54 @@ fun HistorySheetContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (isTwoPaneMode) Modifier.fillMaxHeight() else Modifier)
-            .padding(horizontal = 20.dp, vertical = if (isTwoPaneMode) 14.dp else 8.dp)
+            .then(if (fillHeightLayout) Modifier.fillMaxHeight() else Modifier)
+            .padding(horizontal = if (isFullScreenPage) 16.dp else 20.dp, vertical = if (fillHeightLayout) 10.dp else 8.dp)
             .testTag("history_sheet_content")
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = tr("hist_header_fmt", arRecords.size),
-                style = MaterialTheme.typography.titleLarge,
-                fontFamily = GoogleSansRounded,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+        if (showHeader) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = tr("hist_header_fmt", arRecords.size),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontFamily = GoogleSansRounded,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (arRecords.isNotEmpty()) {
-                    IconButton(
-                        onClick = { ShareUtility.exportAllRecordsCsv(context, arRecords, currentLang) },
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Icon(
-                            AppIcons.FileUpload,
-                            contentDescription = tr("hist_export_csv"),
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (arRecords.isNotEmpty()) {
+                        IconButton(
+                            onClick = { ShareUtility.exportAllRecordsCsv(context, arRecords, currentLang) },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(
+                                AppIcons.FileUpload,
+                                contentDescription = tr("hist_export_csv"),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
 
-                    TextButton(
-                        onClick = { showClearConfirm = true },
-                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                    ) {
-                        Icon(AppIcons.DeleteSweep, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(tr("clear_all"))
+                        TextButton(
+                            onClick = { showClearConfirm = true },
+                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                        ) {
+                            Icon(AppIcons.DeleteSweep, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(tr("clear_all"))
+                        }
                     }
                 }
             }
-        }
 
-        Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(10.dp))
+        }
 
         // Search Bar
         OutlinedTextField(
@@ -482,7 +646,9 @@ fun HistorySheetContent(
             },
             singleLine = true,
             shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("history_search_field")
         )
 
         Spacer(modifier = Modifier.height(10.dp))
@@ -491,7 +657,7 @@ fun HistorySheetContent(
             val totalCount = arRecords.size
             val sumDistance = remember(arRecords) {
                 arRecords
-                    .filter { it.type == "DISTANCE" || it.type == "CAM" || it.type.isEmpty() }
+                    .filter { it.type == "DISTANCE" || it.type == "CAM" || it.type == "HEIGHT" || it.type.isEmpty() }
                     .sumOf { it.value }
             }
 
@@ -521,7 +687,8 @@ fun HistorySheetContent(
                     FilledTonalButton(
                         onClick = { ShareUtility.exportRecordsAsCsvText(context, arRecords, currentLang) },
                         shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.heightIn(min = 48.dp)
                     ) {
                         Icon(Icons.Rounded.Share, null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
@@ -532,7 +699,7 @@ fun HistorySheetContent(
             Spacer(modifier = Modifier.height(8.dp))
         }
 
-        // Unified Connected Category Filter Button Group
+        // Unified 4-Chip Non-Scrolling Connected Category Filter Bar
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -545,7 +712,7 @@ fun HistorySheetContent(
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .horizontalScroll(rememberScrollState())
+                    .fillMaxWidth()
                     .padding(4.dp)
             ) {
                 categories.forEachIndexed { idx, (code, label) ->
@@ -577,7 +744,8 @@ fun HistorySheetContent(
                         contentColor = pillFg,
                         shape = pillShape,
                         modifier = Modifier
-                            .heightIn(min = 40.dp)
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
                             .clip(pillShape)
                             .clickable(
                                 interactionSource = pillInteraction,
@@ -587,14 +755,15 @@ fun HistorySheetContent(
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp)
                         ) {
                             Text(
                                 text = label,
-                                fontSize = 12.5.sp,
+                                fontSize = 12.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                 color = pillFg,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 softWrap = false
                             )
                         }
@@ -609,7 +778,7 @@ fun HistorySheetContent(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(if (isTwoPaneMode) Modifier.weight(1f) else Modifier.height(210.dp)),
+                    .then(if (fillHeightLayout) Modifier.weight(1f) else Modifier.height(210.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -663,7 +832,8 @@ fun HistorySheetContent(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(if (isTwoPaneMode) Modifier.weight(1f) else Modifier.heightIn(max = 440.dp)),
+                    .then(if (fillHeightLayout) Modifier.weight(1f) else Modifier.heightIn(max = 440.dp)),
+                contentPadding = if (isFullScreenPage) PaddingValues(bottom = 24.dp) else PaddingValues(0.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 itemsIndexed(filteredRecords, key = { _, record -> record.id }) { index, record ->
@@ -672,10 +842,12 @@ fun HistorySheetContent(
                     val resolvedVideoPath = record.videoPath
                         ?: record.imagePath?.takeIf { it.endsWith(".mp4", ignoreCase = true) }
                     val isVideo = !resolvedVideoPath.isNullOrBlank()
-                    val imageFile = record.imagePath
-                        ?.takeIf { !it.endsWith(".mp4", ignoreCase = true) }
-                        ?.let { File(it) }
-                        ?.takeIf { it.exists() }
+                    val imageFile = remember(record.imagePath) {
+                        record.imagePath
+                            ?.takeIf { !it.endsWith(".mp4", ignoreCase = true) }
+                            ?.let { File(it) }
+                            ?.takeIf { it.exists() }
+                    }
                     val videoFrameThumb = if (isVideo && imageFile == null) {
                         rememberVideoThumbnail(resolvedVideoPath)
                     } else null
@@ -923,7 +1095,7 @@ fun HistorySheetContent(
                 }
             }
         }
-        if (!isTwoPaneMode) {
+        if (!fillHeightLayout) {
             Spacer(modifier = Modifier.height(20.dp))
         }
     }
@@ -951,6 +1123,85 @@ fun HistorySheetContent(
             }
         )
     }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RecordDetailPage(
+    record: MeasureRecord,
+    allRecords: List<MeasureRecord>,
+    viewModel: MeasureViewModel,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val currentLang by viewModel.currentLanguage.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val arRecords = remember(allRecords) {
+        allRecords.filter { it.type != "RULER" && it.type != "LEVEL" }
+    }
+
+    CompositionLocalProvider(LocalAppLanguage provides currentLang) {
+        Scaffold(
+            modifier = modifier
+                .fillMaxSize()
+                .testTag("record_detail_page"),
+            containerColor = MaterialTheme.colorScheme.surface,
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = tr("hist_detail_title"),
+                            fontFamily = GoogleSansRounded,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    navigationIcon = {
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("detail_page_back_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = tr("hist_back_desc")
+                            )
+                        }
+                    },
+                    actions = {
+                        IconButton(
+                            onClick = { ShareUtility.shareRecord(context, record, currentLang) },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("detail_page_share_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Share,
+                                contentDescription = tr("common_share"),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    )
+                )
+            }
+        ) { innerPadding ->
+            RecordDetailPaneContent(
+                record = record,
+                allRecords = arRecords,
+                viewModel = viewModel,
+                onAfterDelete = onDismiss,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            )
+        }
     }
 }
 
@@ -1015,35 +1266,28 @@ fun RecordDetailPaneContent(
     record: MeasureRecord,
     viewModel: MeasureViewModel,
     onAfterDelete: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    allRecords: List<MeasureRecord> = listOf(record)
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
+    var titleText by remember(record.id, record.title) { mutableStateOf(record.title) }
     var notesText by remember(record.id, record.notes) { mutableStateOf(record.notes ?: "") }
-    var isEditingNotes by remember(record.id) { mutableStateOf(false) }
-    var showFullscreenPhoto by remember { mutableStateOf(false) }
-    var isVideoPlaying by remember(record.id) { mutableStateOf(true) }
-    var videoPlaybackError by remember(record.id) { mutableStateOf(false) }
-    var videoViewRef by remember(record.id) { mutableStateOf<VideoView?>(null) }
+    var isEditingDetails by remember(record.id) { mutableStateOf(false) }
+    var showFullscreenPhoto by remember(record.id) { mutableStateOf(false) }
+    var showFullscreenVideo by remember(record.id) { mutableStateOf(false) }
 
     val dateFormat = remember { SimpleDateFormat("yyyy/MM/dd HH:mm:ss", Locale.getDefault()) }
     val resolvedVideoPath = record.videoPath
         ?: record.imagePath?.takeIf { it.endsWith(".mp4", ignoreCase = true) }
     val videoUri = remember(resolvedVideoPath) { resolvePlayableVideoUri(resolvedVideoPath) }
-    val imageFile = remember(record.imagePath) {
-        record.imagePath
-            ?.takeIf { !it.endsWith(".mp4", ignoreCase = true) }
-            ?.let { File(it) }
-            ?.takeIf { it.exists() }
-    }
-
-    DisposableEffect(videoUri) {
-        onDispose {
-            try {
-                videoViewRef?.stopPlayback()
-            } catch (_: Throwable) {}
-            videoViewRef = null
+    val imageFile = remember(record.imagePath) { resolveImageFileIfExists(record.imagePath) }
+    val photoRecords = remember(allRecords, record.id) {
+        val list = allRecords.filter { rec ->
+            val isVid = !rec.videoPath.isNullOrBlank() || rec.imagePath?.endsWith(".mp4", ignoreCase = true) == true
+            !isVid && resolveImageFileIfExists(rec.imagePath) != null
         }
+        if (imageFile != null && list.none { it.id == record.id }) listOf(record) + list else list
     }
 
     Column(
@@ -1052,153 +1296,21 @@ fun RecordDetailPaneContent(
             .padding(vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Inline Video Player or Clickable Photo Preview
+        // Inline Video Player (with seek slider, time, mute & fullscreen modal) OR Clickable Photo Preview
         if (videoUri != null) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = Color.Black,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(220.dp)
-                        .testTag("detail_video_player")
-                ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        if (videoPlaybackError) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(16.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
-                            ) {
-                                Icon(
-                                    AppIcons.VideocamOff,
-                                    contentDescription = null,
-                                    tint = Color.White.copy(alpha = 0.72f),
-                                    modifier = Modifier.size(36.dp)
-                                )
-                                Spacer(Modifier.height(8.dp))
-                                Text(
-                                    text = tr("hist_video_preview_err"),
-                                    color = Color.White.copy(alpha = 0.85f),
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            }
-                        } else {
-                            key(videoUri) {
-                                AndroidView(
-                                    factory = { ctx ->
-                                        FrameLayout(ctx).apply {
-                                            val vv = VideoView(ctx).apply {
-                                                layoutParams = FrameLayout.LayoutParams(
-                                                    FrameLayout.LayoutParams.MATCH_PARENT,
-                                                    FrameLayout.LayoutParams.MATCH_PARENT,
-                                                    android.view.Gravity.CENTER
-                                                )
-                                                setVideoURI(videoUri)
-                                                setOnPreparedListener { mp ->
-                                                    mp.isLooping = true
-                                                    if (isVideoPlaying) start()
-                                                }
-                                                setOnErrorListener { _, _, _ ->
-                                                    videoPlaybackError = true
-                                                    isVideoPlaying = false
-                                                    true
-                                                }
-                                            }
-                                            videoViewRef = vv
-                                            addView(vv)
-                                        }
-                                    },
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            }
-                        }
-
-                        // Center/Bottom Play-Pause overlay
-                        Row(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .background(Color.Black.copy(alpha = 0.48f))
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                FilledTonalIconButton(
-                                    onClick = {
-                                        val vv = videoViewRef
-                                        if (vv != null && !videoPlaybackError) {
-                                            if (vv.isPlaying) {
-                                                vv.pause()
-                                                isVideoPlaying = false
-                                            } else {
-                                                vv.start()
-                                                isVideoPlaying = true
-                                            }
-                                        }
-                                    },
-                                    modifier = Modifier.size(48.dp)
-                                ) {
-                                    Icon(
-                                        if (isVideoPlaying) AppIcons.Pause else Icons.Rounded.PlayArrow,
-                                        contentDescription = if (isVideoPlaying) tr("hist_pause_video") else tr("hist_play_video")
-                                    )
-                                }
-                                FilledTonalIconButton(
-                                    onClick = {
-                                        if (!videoPlaybackError) {
-                                            videoViewRef?.let { vv ->
-                                                vv.seekTo(0)
-                                                vv.start()
-                                                isVideoPlaying = true
-                                            }
-                                        }
-                                    },
-                                    modifier = Modifier.size(48.dp)
-                                ) {
-                                    Icon(AppIcons.Replay, contentDescription = tr("hist_replay_video"))
-                                }
-                            }
-
-                            TextButton(
-                                onClick = {
-                                    try {
-                                        val shareableUri = if (resolvedVideoPath != null && !resolvedVideoPath.startsWith("content://")) {
-                                            androidx.core.content.FileProvider.getUriForFile(
-                                                context,
-                                                "${context.packageName}.fileprovider",
-                                                File(resolvedVideoPath)
-                                            )
-                                        } else videoUri
-                                        val viewIntent = Intent(Intent.ACTION_VIEW).apply {
-                                            setDataAndType(shareableUri, "video/mp4")
-                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        }
-                                        context.startActivity(viewIntent)
-                                    } catch (_: Throwable) {
-                                        viewModel.showToast(TranslationManager.getString("hist_no_video_player", lang))
-                                    }
-                                },
-                                colors = ButtonDefaults.textButtonColors(contentColor = Color.White)
-                            ) {
-                                Icon(AppIcons.OpenInNew, null, Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text(tr("hist_fullscreen_play"), fontSize = 12.sp)
-                            }
-                        }
-                    }
-                }
-            }
+            HistoryVideoPlayerCard(
+                videoUri = videoUri,
+                resolvedVideoPath = resolvedVideoPath,
+                onOpenFullscreen = { showFullscreenVideo = true },
+                onShowToast = { msg -> viewModel.showToast(msg) }
+            )
         } else if (imageFile != null) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 shadowElevation = 0.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(200.dp)
+                    .height(220.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .clickable { showFullscreenPhoto = true }
                     .testTag("detail_photo_preview")
@@ -1211,7 +1323,7 @@ fun RecordDetailPaneContent(
                         contentScale = ContentScale.Crop
                     )
                     Surface(
-                        color = Color.Black.copy(alpha = 0.55f),
+                        color = Color.Black.copy(alpha = 0.62f),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
@@ -1241,7 +1353,7 @@ fun RecordDetailPaneContent(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = record.title,
+                    text = titleText,
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.titleMedium
                 )
@@ -1269,8 +1381,8 @@ fun RecordDetailPaneContent(
             }
         }
 
-        // Notes Section (Editable)
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        // Inline Title & Notes Editor
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1281,22 +1393,38 @@ fun RecordDetailPaneContent(
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold
                 )
-                if (!isEditingNotes) {
+                if (!isEditingDetails) {
                     TextButton(
-                        onClick = { isEditingNotes = true },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                        onClick = { isEditingDetails = true },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("detail_edit_button")
                     ) {
                         Text(tr("common_edit"))
                     }
                 }
             }
 
-            if (isEditingNotes) {
+            if (isEditingDetails) {
+                OutlinedTextField(
+                    value = titleText,
+                    onValueChange = { titleText = it },
+                    label = { Text(tr("hist_edit_title")) },
+                    placeholder = { Text(tr("hist_title_placeholder")) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("detail_title_input")
+                )
                 OutlinedTextField(
                     value = notesText,
                     onValueChange = { notesText = it },
                     placeholder = { Text(tr("hist_notes_placeholder")) },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("detail_notes_input"),
                     shape = RoundedCornerShape(12.dp)
                 )
                 Row(
@@ -1304,17 +1432,28 @@ fun RecordDetailPaneContent(
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    TextButton(onClick = { isEditingNotes = false }) {
+                    TextButton(
+                        onClick = {
+                            titleText = record.title
+                            notesText = record.notes ?: ""
+                            isEditingDetails = false
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
                         Text(tr("cancel"))
                     }
+                    Spacer(Modifier.width(8.dp))
                     Button(
                         onClick = {
-                            viewModel.updateRecordNotes(record, notesText)
-                            isEditingNotes = false
+                            viewModel.updateRecordTitleAndNotes(record, titleText, notesText)
+                            isEditingDetails = false
                         },
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("detail_save_edit_button")
                     ) {
-                        Text(tr("hist_save_notes"))
+                        Text(tr("hist_save_changes"))
                     }
                 }
             } else {
@@ -1416,33 +1555,508 @@ fun RecordDetailPaneContent(
     }
 
     if (showFullscreenPhoto && imageFile != null) {
-        Dialog(
-            onDismissRequest = { showFullscreenPhoto = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.94f))
-                    .clickable { showFullscreenPhoto = false }
-            ) {
-                AsyncImage(
-                    model = imageFile,
-                    contentDescription = tr("hist_fullscreen_photo_desc"),
+        FullscreenPhotoViewer(
+            photoRecords = photoRecords,
+            initialRecordId = record.id,
+            onDismiss = { showFullscreenPhoto = false }
+        )
+    }
+
+    if (showFullscreenVideo && videoUri != null) {
+        FullscreenVideoModal(
+            videoUri = videoUri,
+            resolvedVideoPath = resolvedVideoPath,
+            onDismiss = { showFullscreenVideo = false },
+            onShowToast = { msg -> viewModel.showToast(msg) }
+        )
+    }
+}
+
+@Composable
+private fun HistoryVideoPlayerCard(
+    videoUri: Uri,
+    resolvedVideoPath: String?,
+    onOpenFullscreen: () -> Unit,
+    onShowToast: (String) -> Unit,
+    isFullscreenModal: Boolean = false
+) {
+    val context = LocalContext.current
+    val lang = LocalAppLanguage.current
+    var isVideoPlaying by remember(videoUri) { mutableStateOf(true) }
+    var isMuted by remember(videoUri) { mutableStateOf(false) }
+    var videoPlaybackError by remember(videoUri) { mutableStateOf(false) }
+    var videoViewRef by remember(videoUri) { mutableStateOf<VideoView?>(null) }
+    var mediaPlayerRef by remember(videoUri) { mutableStateOf<MediaPlayer?>(null) }
+    var durationMs by remember(videoUri) { mutableIntStateOf(0) }
+    var positionMs by remember(videoUri) { mutableIntStateOf(0) }
+    var isSeeking by remember(videoUri) { mutableStateOf(false) }
+
+    DisposableEffect(videoUri) {
+        onDispose {
+            try {
+                videoViewRef?.stopPlayback()
+            } catch (_: Throwable) {}
+            videoViewRef = null
+            mediaPlayerRef = null
+        }
+    }
+
+    LaunchedEffect(videoViewRef, isVideoPlaying, videoPlaybackError) {
+        while (!videoPlaybackError) {
+            val vv = videoViewRef
+            if (vv != null && !isSeeking) {
+                try {
+                    val dur = vv.duration
+                    if (dur > 0) durationMs = dur
+                    val pos = vv.currentPosition
+                    if (pos >= 0) positionMs = pos
+                } catch (_: Throwable) {}
+            }
+            delay(200L)
+        }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(if (isFullscreenModal) 0.dp else 18.dp),
+        color = Color.Black,
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (isFullscreenModal) Modifier.fillMaxHeight() else Modifier.height(250.dp))
+            .testTag(if (isFullscreenModal) "fullscreen_video_player" else "detail_video_player")
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (videoPlaybackError) {
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(16.dp),
-                    contentScale = ContentScale.Fit
-                )
-                FilledTonalIconButton(
-                    onClick = { showFullscreenPhoto = false },
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .statusBarsPadding()
-                        .padding(16.dp)
-                        .size(48.dp)
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
                 ) {
-                    Icon(Icons.Rounded.Close, contentDescription = tr("hist_close_fullscreen_desc"))
+                    Icon(
+                        AppIcons.VideocamOff,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.72f),
+                        modifier = Modifier.size(36.dp)
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = tr("hist_video_preview_err"),
+                        color = Color.White.copy(alpha = 0.85f),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            } else {
+                key(videoUri) {
+                    AndroidView(
+                        factory = { ctx ->
+                            FrameLayout(ctx).apply {
+                                val vv = VideoView(ctx).apply {
+                                    layoutParams = FrameLayout.LayoutParams(
+                                        FrameLayout.LayoutParams.MATCH_PARENT,
+                                        FrameLayout.LayoutParams.MATCH_PARENT,
+                                        android.view.Gravity.CENTER
+                                    )
+                                    setVideoURI(videoUri)
+                                    setOnPreparedListener { mp ->
+                                        mediaPlayerRef = mp
+                                        mp.isLooping = true
+                                        val vol = if (isMuted) 0f else 1f
+                                        try { mp.setVolume(vol, vol) } catch (_: Throwable) {}
+                                        durationMs = mp.duration.coerceAtLeast(0)
+                                        if (isVideoPlaying) start()
+                                    }
+                                    setOnErrorListener { _, _, _ ->
+                                        videoPlaybackError = true
+                                        isVideoPlaying = false
+                                        true
+                                    }
+                                }
+                                videoViewRef = vv
+                                addView(vv)
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+
+            // Bottom Scrubbing & Playback Controls Scrim
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(Color.Black.copy(alpha = 0.64f))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                val safeDuration = durationMs.coerceAtLeast(1)
+                Slider(
+                    value = positionMs.coerceIn(0, safeDuration).toFloat(),
+                    onValueChange = { newPos ->
+                        isSeeking = true
+                        positionMs = newPos.toInt()
+                    },
+                    onValueChangeFinished = {
+                        videoViewRef?.seekTo(positionMs)
+                        isSeeking = false
+                    },
+                    valueRange = 0f..safeDuration.toFloat(),
+                    colors = SliderDefaults.colors(
+                        thumbColor = Color.White,
+                        activeTrackColor = MaterialTheme.colorScheme.primary,
+                        inactiveTrackColor = Color.White.copy(alpha = 0.30f)
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(32.dp)
+                        .testTag(if (isFullscreenModal) "fullscreen_video_seek_slider" else "detail_video_seek_slider")
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FilledTonalIconButton(
+                            onClick = {
+                                val vv = videoViewRef
+                                if (vv != null && !videoPlaybackError) {
+                                    if (vv.isPlaying) {
+                                        vv.pause()
+                                        isVideoPlaying = false
+                                    } else {
+                                        vv.start()
+                                        isVideoPlaying = true
+                                    }
+                                }
+                            },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag(if (isFullscreenModal) "fullscreen_video_play_pause_btn" else "detail_video_play_pause_btn")
+                        ) {
+                            Icon(
+                                if (isVideoPlaying) AppIcons.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = if (isVideoPlaying) tr("hist_pause_video") else tr("hist_play_video")
+                            )
+                        }
+
+                        FilledTonalIconButton(
+                            onClick = {
+                                if (!videoPlaybackError) {
+                                    videoViewRef?.let { vv ->
+                                        vv.seekTo(0)
+                                        positionMs = 0
+                                        vv.start()
+                                        isVideoPlaying = true
+                                    }
+                                }
+                            },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag(if (isFullscreenModal) "fullscreen_video_replay_btn" else "detail_video_replay_btn")
+                        ) {
+                            Icon(AppIcons.Replay, contentDescription = tr("hist_replay_video"))
+                        }
+
+                        FilledTonalIconButton(
+                            onClick = {
+                                val nextMuted = !isMuted
+                                isMuted = nextMuted
+                                val vol = if (nextMuted) 0f else 1f
+                                try {
+                                    mediaPlayerRef?.setVolume(vol, vol)
+                                } catch (_: Throwable) {}
+                            },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag(if (isFullscreenModal) "fullscreen_video_mute_btn" else "detail_video_mute_btn")
+                        ) {
+                            Icon(
+                                imageVector = if (isMuted) AppIcons.VolumeOff else AppIcons.VolumeUp,
+                                contentDescription = if (isMuted) tr("hist_unmute") else tr("hist_mute")
+                            )
+                        }
+
+                        Text(
+                            text = "${formatPlaybackDuration(positionMs)} / ${formatPlaybackDuration(durationMs)}",
+                            color = Color.White.copy(alpha = 0.9f),
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                            style = ExpressiveTypography.labelNumeral,
+                            modifier = Modifier
+                                .padding(start = 4.dp)
+                                .testTag(if (isFullscreenModal) "fullscreen_video_time_label" else "detail_video_time_label")
+                        )
+                    }
+
+                    if (isFullscreenModal) {
+                        FilledTonalIconButton(
+                            onClick = {
+                                try {
+                                    val shareableUri = if (resolvedVideoPath != null && !resolvedVideoPath.startsWith("content://")) {
+                                        androidx.core.content.FileProvider.getUriForFile(
+                                            context,
+                                            "${context.packageName}.fileprovider",
+                                            File(resolvedVideoPath)
+                                        )
+                                    } else videoUri
+                                    val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                                        setDataAndType(shareableUri, "video/mp4")
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                    context.startActivity(viewIntent)
+                                } catch (_: Throwable) {
+                                    onShowToast(TranslationManager.getString("hist_no_video_player", lang))
+                                }
+                            },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(AppIcons.OpenInNew, contentDescription = tr("hist_fullscreen_play"))
+                        }
+                    } else {
+                        FilledTonalIconButton(
+                            onClick = onOpenFullscreen,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("detail_video_fullscreen_btn")
+                        ) {
+                            Icon(AppIcons.OpenInNew, contentDescription = tr("hist_fullscreen_play"))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FullscreenVideoModal(
+    videoUri: Uri,
+    resolvedVideoPath: String?,
+    onDismiss: () -> Unit,
+    onShowToast: (String) -> Unit
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        BackHandler { onDismiss() }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .testTag("fullscreen_video_dialog")
+        ) {
+            HistoryVideoPlayerCard(
+                videoUri = videoUri,
+                resolvedVideoPath = resolvedVideoPath,
+                onOpenFullscreen = {},
+                onShowToast = onShowToast,
+                isFullscreenModal = true
+            )
+            FilledTonalIconButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(16.dp)
+                    .size(48.dp)
+                    .testTag("fullscreen_video_close_btn")
+            ) {
+                Icon(Icons.Rounded.Close, contentDescription = tr("hist_close_fullscreen_desc"))
+            }
+        }
+    }
+}
+
+@Composable
+fun FullscreenPhotoViewer(
+    photoRecords: List<MeasureRecord>,
+    initialRecordId: Int,
+    onDismiss: () -> Unit
+) {
+    val startIdx = remember(photoRecords, initialRecordId) {
+        photoRecords.indexOfFirst { it.id == initialRecordId }.coerceAtLeast(0)
+    }
+    var currentIndex by remember(photoRecords, startIdx) { mutableIntStateOf(startIdx) }
+    val activeRecord = photoRecords.getOrNull(currentIndex)
+    val activeFile = remember(activeRecord?.imagePath) { resolveImageFileIfExists(activeRecord?.imagePath) }
+
+    var scale by remember(currentIndex) { mutableFloatStateOf(1f) }
+    var offset by remember(currentIndex) { mutableStateOf(Offset.Zero) }
+    var viewportSize by remember { mutableStateOf(IntSize.Zero) }
+
+    fun clampOffset(raw: Offset, curScale: Float): Offset {
+        if (curScale <= 1.01f || viewportSize.width <= 0 || viewportSize.height <= 0) {
+            return Offset.Zero
+        }
+        val maxX = ((curScale - 1f) * viewportSize.width) / 2f
+        val maxY = ((curScale - 1f) * viewportSize.height) / 2f
+        return Offset(
+            x = raw.x.coerceIn(-maxX, maxX),
+            y = raw.y.coerceIn(-maxY, maxY)
+        )
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        BackHandler { onDismiss() }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.96f))
+                .onSizeChanged { viewportSize = it }
+                .testTag("fullscreen_photo_viewer")
+        ) {
+            if (activeFile != null) {
+                AsyncImage(
+                    model = activeFile,
+                    contentDescription = tr("hist_fullscreen_photo_desc"),
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(currentIndex) {
+                            detectTapGestures(
+                                onDoubleTap = {
+                                    if (scale > 1.25f) {
+                                        scale = 1f
+                                        offset = Offset.Zero
+                                    } else {
+                                        scale = 2.5f
+                                    }
+                                }
+                            )
+                        }
+                        .pointerInput(currentIndex) {
+                            detectTransformGestures { _, pan, zoom, _ ->
+                                val nextScale = (scale * zoom).coerceIn(1f, 5f)
+                                val nextOffset = if (nextScale <= 1.01f) {
+                                    Offset.Zero
+                                } else {
+                                    clampOffset(offset + pan, nextScale)
+                                }
+                                scale = nextScale
+                                offset = nextOffset
+                            }
+                        }
+                        .graphicsLayer {
+                            scaleX = scale
+                            scaleY = scale
+                            translationX = offset.x
+                            translationY = offset.y
+                        }
+                        .padding(16.dp)
+                )
+            }
+
+            // Top Action Row: Title/Counter + Reset Zoom + Close
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    color = Color.Black.copy(alpha = 0.65f),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                        Text(
+                            text = activeRecord?.title.orEmpty(),
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (photoRecords.size > 1) {
+                            Text(
+                                text = tr("hist_photo_index_fmt", currentIndex + 1, photoRecords.size),
+                                color = Color.White.copy(alpha = 0.78f),
+                                fontSize = 11.sp,
+                                style = ExpressiveTypography.labelNumeral,
+                                modifier = Modifier.testTag("fullscreen_photo_counter")
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (abs(scale - 1f) > 0.05f) {
+                        FilledTonalIconButton(
+                            onClick = {
+                                scale = 1f
+                                offset = Offset.Zero
+                            },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("fullscreen_photo_reset_zoom_btn")
+                        ) {
+                            Icon(AppIcons.RestartAlt, contentDescription = tr("hist_reset_zoom"))
+                        }
+                    }
+                    FilledTonalIconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("fullscreen_photo_close_btn")
+                    ) {
+                        Icon(Icons.Rounded.Close, contentDescription = tr("hist_close_fullscreen_desc"))
+                    }
+                }
+            }
+
+            // Bottom Prev/Next photo switcher when multiple photos exist
+            if (photoRecords.size > 1) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 20.dp, start = 20.dp, end = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FilledTonalIconButton(
+                        onClick = {
+                            if (currentIndex > 0) currentIndex -= 1
+                        },
+                        enabled = currentIndex > 0,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("fullscreen_photo_prev_btn")
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                            contentDescription = tr("hist_prev_photo")
+                        )
+                    }
+                    FilledTonalIconButton(
+                        onClick = {
+                            if (currentIndex < photoRecords.lastIndex) currentIndex += 1
+                        },
+                        enabled = currentIndex < photoRecords.lastIndex,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("fullscreen_photo_next_btn")
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = tr("hist_next_photo")
+                        )
+                    }
                 }
             }
         }

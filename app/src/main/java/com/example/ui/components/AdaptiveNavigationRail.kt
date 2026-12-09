@@ -1,24 +1,17 @@
 package com.example.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.*
 import com.example.ui.theme.AppIcons
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -36,8 +29,6 @@ fun AdaptiveNavigationRail(
     onModeSelected: (Int) -> Unit,
     cameraLabel: String,
     rulerLabel: String,
-    selectedUnit: String,
-    onSelectUnit: (String) -> Unit,
     isTorchOn: Boolean,
     onToggleTorch: () -> Unit,
     recordCount: Int,
@@ -46,7 +37,6 @@ fun AdaptiveNavigationRail(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var showUnitMenu by remember { mutableStateOf(false) }
 
     NavigationRail(
         modifier = modifier
@@ -147,67 +137,6 @@ fun AdaptiveNavigationRail(
             )
 
             Spacer(modifier = Modifier.height(8.dp))
-
-            // Quick Unit Switcher
-            Box {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
-                    modifier = Modifier
-                        .size(width = 56.dp, height = 48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .testTag("rail_unit_button"),
-                    onClick = { showUnitMenu = true }
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            text = selectedUnit.uppercase(),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Black,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                    }
-                }
-
-                DropdownMenu(
-                    expanded = showUnitMenu,
-                    onDismissRequest = { showUnitMenu = false }
-                ) {
-                    listOf(
-                        "mm" to tr("unit_mm"),
-                        "cm" to tr("unit_cm"),
-                        "m" to tr("unit_meter"),
-                        "in" to tr("unit_inch"),
-                        "ft" to tr("unit_ft"),
-                        "yd" to tr("unit_yd")
-                    ).forEach { (code, label) ->
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    label,
-                                    fontWeight = if (selectedUnit == code) FontWeight.Bold else FontWeight.Normal
-                                )
-                            },
-                            onClick = {
-                                onSelectUnit(code)
-                                showUnitMenu = false
-                            },
-                            leadingIcon = if (selectedUnit == code) {
-                                {
-                                    Icon(
-                                        Icons.Rounded.Check,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            } else null,
-                            modifier = Modifier.testTag("rail_unit_item_$code")
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
 
             // Torch Toggle Action
             IconButton(

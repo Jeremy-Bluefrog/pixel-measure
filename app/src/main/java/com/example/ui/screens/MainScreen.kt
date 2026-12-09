@@ -42,7 +42,6 @@ import com.example.ui.components.EnableWindowBlur
 import com.example.ui.components.FloatingPillNavigationBar
 import com.example.ui.components.FloatingPillNavItem
 import com.example.ui.components.GradientBlurScrim
-import com.example.ui.components.GradientBlurTopBar
 import com.example.ui.components.LocalPixelGpuRenderPolicy
 import com.example.ui.components.ModernArCameraView
 import com.example.ui.components.RulerComponent
@@ -59,7 +58,6 @@ import kotlinx.coroutines.flow.collectLatest
 @Composable
 fun MainScreen(viewModel: MeasureViewModel) {
     val currentMode by viewModel.currentMode.collectAsStateWithLifecycle()
-    val selectedUnit by viewModel.selectedUnit.collectAsStateWithLifecycle()
     val savedRecords by viewModel.savedRecords.collectAsStateWithLifecycle()
     val currentLang by viewModel.currentLanguage.collectAsStateWithLifecycle()
     val isTorchOn by viewModel.isTorchOn.collectAsStateWithLifecycle()
@@ -129,22 +127,14 @@ fun MainScreen(viewModel: MeasureViewModel) {
     }
 
     val isCompactDetailOpen = !adaptiveState.useTwoPaneLayout && selectedRecordForDetail != null
-    val isCompactHistoryModal = showHistorySheet && !adaptiveState.useTwoPaneLayout
-    val isTranslucentOverlayActive by remember(adaptiveState.useTwoPaneLayout) {
-        derivedStateOf {
-            isCompactHistoryModal || isCompactDetailOpen
-        }
-    }
+    val isCompactHistoryPage = showHistorySheet && !adaptiveState.useTwoPaneLayout
+    val isTranslucentOverlayActive = false
     val isObscuredByFullscreenOverlay by remember(adaptiveState.useTwoPaneLayout) {
         derivedStateOf {
-            showWelcomeScreen || (showHistorySheet && adaptiveState.useTwoPaneLayout)
+            showWelcomeScreen || showHistorySheet || isCompactDetailOpen
         }
     }
-    val hardwareBlurRadius by animateFloatAsState(
-        targetValue = if (isTranslucentOverlayActive) 28f else 0f,
-        animationSpec = tween(240, easing = FastOutSlowInEasing),
-        label = "HardwareBackdropBlurAnim"
-    )
+    val hardwareBlurRadius = 0f
 
     val isTakingPhoto by viewModel.isTakingPhoto.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -162,9 +152,9 @@ fun MainScreen(viewModel: MeasureViewModel) {
     val cameraLabel = remember(currentLang) { TranslationManager.getString("nav_camera", currentLang) }
     val rulerLabel = remember(currentLang) { TranslationManager.getString("nav_ruler", currentLang) }
 
-    // Ensure temporarily removed Spirit Level mode (2) resets cleanly to AR Measurement mode (0)
+    // Ensure any legacy mode outside Camera AR (0) and Screen Ruler (1) resets cleanly to AR Measurement mode (0)
     LaunchedEffect(currentMode) {
-        if (currentMode == 2) {
+        if (currentMode != 0 && currentMode != 1) {
             viewModel.setMode(0)
         }
     }
@@ -235,8 +225,6 @@ fun MainScreen(viewModel: MeasureViewModel) {
                         onModeSelected = { viewModel.setMode(it) },
                         cameraLabel = cameraLabel,
                         rulerLabel = rulerLabel,
-                        selectedUnit = selectedUnit,
-                        onSelectUnit = { viewModel.setSelectedUnit(it) },
                         isTorchOn = isTorchOn,
                         onToggleTorch = { viewModel.toggleTorch(context) },
                         recordCount = arSavedRecords.size,
@@ -253,7 +241,7 @@ fun MainScreen(viewModel: MeasureViewModel) {
                         .fillMaxHeight()
                 ) {
                     Scaffold(
-                        containerColor = if (currentMode == 0) Color.Transparent else MaterialTheme.colorScheme.background,
+                        containerColor = if (currentMode == 0 && !showWelcomeScreen) Color.Transparent else MaterialTheme.colorScheme.background,
                         snackbarHost = {
                             SnackbarHost(hostState = snackbarHostState) { data ->
                                 Snackbar(
@@ -367,7 +355,7 @@ fun MainScreen(viewModel: MeasureViewModel) {
                                 modifier = Modifier
                                     .align(Alignment.TopCenter)
                                     .statusBarsPadding()
-                                    .padding(top = 60.dp, start = 16.dp, end = 16.dp)
+                                    .padding(top = 116.dp, start = 16.dp, end = 16.dp)
                                     .widthIn(max = 560.dp)
                                     .zIndex(20f)
                             ) {
@@ -458,22 +446,29 @@ fun MainScreen(viewModel: MeasureViewModel) {
                 }
             }
 
-            // History Presentation: List-Detail two-pane workspace on Tablets / Foldables; ModalBottomSheet on Compact phones
-            if (showHistorySheet && !adaptiveState.useTwoPaneLayout) {
-                ModalBottomSheet(
-                    onDismissRequest = { showHistorySheet = false },
-                    containerColor = MaterialTheme.colorScheme.surface
-                ) {
-                    EnableWindowBlur(blurRadiusDp = 50)
-                    HistorySheetContent(
-                        records = savedRecords,
-                        viewModel = viewModel,
-                        onSelectRecord = { record ->
-                            selectedRecordId = record.id
-                        },
-                        onClose = { showHistorySheet = false }
-                    )
-                }
+            // History Presentation: List-Detail two-pane workspace on Tablets / Foldables; Fullscreen page on Compact phones
+            androidx.compose.animation.AnimatedVisibility(
+                visible = isCompactHistoryPage,
+                enter = slideInHorizontally(
+                    initialOffsetX = { it / 3 },
+                    animationSpec = ExpressiveMotion.spatialDefault()
+                ) + fadeIn(animationSpec = ExpressiveMotion.effectsDefault()),
+                exit = slideOutHorizontally(
+                    targetOffsetX = { it / 3 },
+                    animationSpec = ExpressiveMotion.spatialFast()
+                ) + fadeOut(animationSpec = ExpressiveMotion.effectsFast()),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(90f)
+            ) {
+                HistoryFullScreenPage(
+                    records = savedRecords,
+                    viewModel = viewModel,
+                    onSelectRecord = { record ->
+                        selectedRecordId = record.id
+                    },
+                    onClose = { showHistorySheet = false }
+                )
             }
 
             androidx.compose.animation.AnimatedVisibility(
@@ -507,6 +502,31 @@ fun MainScreen(viewModel: MeasureViewModel) {
                 )
             }
 
+            // Fullscreen Record Detail & Media Page for compact single-pane mode
+            androidx.compose.animation.AnimatedVisibility(
+                visible = isCompactDetailOpen,
+                enter = slideInHorizontally(
+                    initialOffsetX = { it / 3 },
+                    animationSpec = ExpressiveMotion.spatialDefault()
+                ) + fadeIn(animationSpec = ExpressiveMotion.effectsDefault()),
+                exit = slideOutHorizontally(
+                    targetOffsetX = { it / 3 },
+                    animationSpec = ExpressiveMotion.spatialFast()
+                ) + fadeOut(animationSpec = ExpressiveMotion.effectsFast()),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(110f)
+            ) {
+                selectedRecordForDetail?.let { record ->
+                    RecordDetailPage(
+                        record = record,
+                        allRecords = savedRecords,
+                        viewModel = viewModel,
+                        onDismiss = { selectedRecordId = null }
+                    )
+                }
+            }
+
             // Dedicated Full-Page Welcome & Onboarding Guide Screen (M3 Expressive Spring Scale)
             androidx.compose.animation.AnimatedVisibility(
                 visible = showWelcomeScreen,
@@ -527,17 +547,6 @@ fun MainScreen(viewModel: MeasureViewModel) {
                     onStartMeasuring = { initialMode ->
                         viewModel.setMode(initialMode)
                     }
-                )
-            }
-        }
-
-        // Record Detail & Sharing Dialog for compact single-pane mode only
-        if (!adaptiveState.useTwoPaneLayout) {
-            selectedRecordForDetail?.let { record ->
-                RecordDetailDialog(
-                    record = record,
-                    viewModel = viewModel,
-                    onDismiss = { selectedRecordId = null }
                 )
             }
         }

@@ -1,11 +1,6 @@
 package com.example.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -137,25 +132,25 @@ fun RulerComponent(
     ) {
         when (rulerTheme) {
             "STEEL" -> listOf(
-                androidx.compose.ui.graphics.Color(0xFF94A3B8),
-                androidx.compose.ui.graphics.Color(0xFF1E293B),
-                androidx.compose.ui.graphics.Color(0xFF0F172A),
-                androidx.compose.ui.graphics.Color(0xFFF1F5F9),
-                androidx.compose.ui.graphics.Color(0xFF475569)
+                com.example.ui.theme.Slate400,
+                com.example.ui.theme.Slate800,
+                com.example.ui.theme.Slate900,
+                com.example.ui.theme.Slate100,
+                com.example.ui.theme.Slate600
             )
             "NEON_CYAN" -> listOf(
-                androidx.compose.ui.graphics.Color(0xFF22D3EE),
-                androidx.compose.ui.graphics.Color(0xFF091522),
-                androidx.compose.ui.graphics.Color(0xFF030712),
-                androidx.compose.ui.graphics.Color(0xFFCFFAFE),
-                androidx.compose.ui.graphics.Color(0xFF155E75)
+                com.example.ui.theme.RulerNeonPrimary,
+                com.example.ui.theme.RulerNeonSurface,
+                com.example.ui.theme.RulerNeonBg,
+                com.example.ui.theme.RulerNeonOnSurface,
+                com.example.ui.theme.RulerNeonOutline
             )
             "HIGH_CONTRAST" -> listOf(
-                androidx.compose.ui.graphics.Color(0xFFFACC15),
-                androidx.compose.ui.graphics.Color(0xFF18181B),
-                androidx.compose.ui.graphics.Color(0xFF09090B),
-                androidx.compose.ui.graphics.Color(0xFFFEF08A),
-                androidx.compose.ui.graphics.Color(0xFF52525B)
+                com.example.ui.theme.RulerContrastPrimary,
+                com.example.ui.theme.RulerContrastSurface,
+                com.example.ui.theme.RulerContrastBg,
+                com.example.ui.theme.RulerContrastOnSurface,
+                com.example.ui.theme.RulerContrastOutline
             )
             else -> listOf(themePrimary, themeSurface, themeBackground, themeOnSurface, themeOutline)
         }

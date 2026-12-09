@@ -1,7 +1,8 @@
 package com.example.logic.translations
 
 internal object TranslationDataExtended1 {
-    val entries: Map<String, Map<String, String>> = mapOf(
+    val entries: Map<String, Map<String, String>> by lazy {
+        mapOf(
         "bn" to mapOf(
             "app_title" to "ক্যামেরা এআর পরিমাপ",
             "nav_camera" to "ক্যামেরা এআর",
@@ -1246,5 +1247,6 @@ internal object TranslationDataExtended1 {
             "unit_meter" to "Metri (m)",
             "unit_cm" to "Centimetri (cm)"
         )
-    )
+        )
+    }
 }

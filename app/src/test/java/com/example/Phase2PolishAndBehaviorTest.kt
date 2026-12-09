@@ -1,10 +1,15 @@
 package com.example
 
+import android.Manifest
 import android.app.Application
 import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
 import android.os.Looper
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -12,11 +17,19 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.model.MeasureRecord
+import com.example.ui.components.ModernArCameraView
 import com.example.ui.components.RulerComponent
+import com.example.ui.screens.FullscreenPhotoViewer
+import com.example.ui.screens.HistoryFullScreenPage
 import com.example.ui.screens.HistorySheetContent
 import com.example.ui.screens.RecordDetailDialog
+import com.example.ui.screens.RecordDetailPage
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.WelcomeScreen
 import com.example.ui.theme.GoogleSansRounded
@@ -160,7 +173,7 @@ class Phase2PolishAndBehaviorTest {
         composeTestRule.onAllNodesWithText("隱藏尺規歷史").assertCountEquals(0)
         composeTestRule.onAllNodesWithText("隱藏水平儀歷史").assertCountEquals(0)
 
-        composeTestRule.onNodeWithTag("history_filter_circle").performClick()
+        composeTestRule.onNodeWithTag("history_filter_geometry").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("圓桌直徑").assertIsDisplayed()
         composeTestRule.onAllNodesWithText("客廳牆長").assertCountEquals(0)
@@ -346,9 +359,136 @@ class Phase2PolishAndBehaviorTest {
 
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("detail_video_player").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("detail_video_seek_slider").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("detail_video_mute_btn").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("detail_video_time_label").assertIsDisplayed()
         composeTestRule.onNodeWithText("陽台寬度").assertIsDisplayed()
         composeTestRule.onNodeWithText("初測數據").assertIsDisplayed()
         tempVideo.delete()
+    }
+
+    @Test
+    fun `HistoryFullScreenPage renders TopAppBar, handles item click and back button`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = vmRule.create(app)
+        val rec1 = MeasureRecord(
+            id = 51,
+            title = "玄關高度",
+            value = 2.15,
+            unit = "m",
+            type = "HEIGHT",
+            notes = "初始備註"
+        )
+        val rec2 = MeasureRecord(
+            id = 52,
+            title = "餐桌寬度",
+            value = 1.60,
+            unit = "m",
+            type = "DISTANCE"
+        )
+
+        var selectedRec: MeasureRecord? = null
+        var backClicked = false
+        composeTestRule.setContent {
+            MyApplicationTheme(dynamicColor = false) {
+                HistoryFullScreenPage(
+                    records = listOf(rec1, rec2),
+                    viewModel = vm,
+                    onSelectRecord = { selectedRec = it },
+                    onClose = { backClicked = true }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("history_fullscreen_page").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("history_record_item_51").performClick()
+        assertEquals(51, selectedRec?.id)
+        composeTestRule.onNodeWithTag("history_page_back_button").performClick()
+        assertTrue(backClicked)
+    }
+
+    @Test
+    fun `RecordDetailPage supports inline title and notes editing`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = vmRule.create(app)
+        val rec1 = MeasureRecord(
+            id = 51,
+            title = "玄關高度",
+            value = 2.15,
+            unit = "m",
+            type = "HEIGHT",
+            notes = "初始備註"
+        )
+
+        composeTestRule.setContent {
+            MyApplicationTheme(dynamicColor = false) {
+                RecordDetailPage(
+                    record = rec1,
+                    allRecords = listOf(rec1),
+                    viewModel = vm,
+                    onDismiss = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("record_detail_page").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("detail_edit_button").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("detail_title_input").performScrollTo().performTextClearance()
+        composeTestRule.onNodeWithTag("detail_title_input").performTextInput("大門門框實測")
+        composeTestRule.onNodeWithTag("detail_notes_input").performScrollTo().performTextClearance()
+        composeTestRule.onNodeWithTag("detail_notes_input").performTextInput("已校準垂線")
+        composeTestRule.onNodeWithTag("detail_save_edit_button").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("大門門框實測").assertIsDisplayed()
+        composeTestRule.onNodeWithText("已校準垂線").assertIsDisplayed()
+    }
+
+    @Test
+    fun `FullscreenPhotoViewer supports multi-photo Prev and Next navigation`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val photo1 = File(app.cacheDir, "photo_a.jpg").apply { writeBytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte())) }
+        val photo2 = File(app.cacheDir, "photo_b.jpg").apply { writeBytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte())) }
+        val rec1 = MeasureRecord(
+            id = 51,
+            title = "玄關高度",
+            value = 2.15,
+            unit = "m",
+            type = "HEIGHT",
+            imagePath = photo1.absolutePath
+        )
+        val rec2 = MeasureRecord(
+            id = 52,
+            title = "餐桌寬度",
+            value = 1.60,
+            unit = "m",
+            type = "DISTANCE",
+            imagePath = photo2.absolutePath
+        )
+
+        var photoViewerDismissed = false
+        composeTestRule.setContent {
+            MyApplicationTheme(dynamicColor = false) {
+                FullscreenPhotoViewer(
+                    photoRecords = listOf(rec1, rec2),
+                    initialRecordId = 51,
+                    onDismiss = { photoViewerDismissed = true }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("fullscreen_photo_viewer").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("fullscreen_photo_counter").assertIsDisplayed()
+        composeTestRule.onNodeWithText("1 / 2").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("fullscreen_photo_next_btn").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("2 / 2").assertIsDisplayed()
+        composeTestRule.onNodeWithText("餐桌寬度").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("fullscreen_photo_close_btn").performClick()
+        assertTrue(photoViewerDismissed)
+
+        photo1.delete()
+        photo2.delete()
     }
 
     @Test
@@ -465,7 +605,7 @@ class Phase2PolishAndBehaviorTest {
     }
 
     @Test
-    fun `ModernArTopBar exposes 3D Volume mode and millimeter quick unit selection`() {
+    fun `ModernArTopBar excludes Volume and separate Height submode and removes quick unit shortcut`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val vm = vmRule.create(app)
 
@@ -490,19 +630,15 @@ class Phase2PolishAndBehaviorTest {
         }
 
         composeTestRule.waitForIdle()
-        // Open submode dropdown and select 3D Volume (mode 3)
+        composeTestRule.onAllNodesWithTag("unit_selector_button").assertCountEquals(0)
+        // Open submode dropdown: merged Height (2) and Volume (3) must be absent; select Circle (mode 4)
         composeTestRule.onNodeWithTag("submode_dropdown_button").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("submode_menu_item_3").assertIsDisplayed().performClick()
+        composeTestRule.onAllNodesWithTag("submode_menu_item_2").assertCountEquals(0)
+        composeTestRule.onAllNodesWithTag("submode_menu_item_3").assertCountEquals(0)
+        composeTestRule.onNodeWithTag("submode_menu_item_4").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
-        assertEquals(3, vm.cameraSubMode.value)
-
-        // Open unit dropdown and select millimeter (mm)
-        composeTestRule.onNodeWithTag("unit_selector_button").performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("unit_menu_item_mm").assertIsDisplayed().performClick()
-        composeTestRule.waitForIdle()
-        assertEquals("mm", vm.selectedUnit.value)
+        assertEquals(4, vm.cameraSubMode.value)
     }
 
     @Test
@@ -554,8 +690,13 @@ class Phase2PolishAndBehaviorTest {
 
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("書桌寬度").assertIsDisplayed()
-        // Switch to Volume filter -> empty results -> Reset button appears
-        composeTestRule.onNodeWithTag("history_filter_volume").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("history_filter_all").assertHeightIsAtLeast(48.dp)
+        composeTestRule.onNodeWithTag("history_filter_linear").assertHeightIsAtLeast(48.dp)
+        composeTestRule.onNodeWithTag("history_filter_geometry").assertHeightIsAtLeast(48.dp)
+        composeTestRule.onNodeWithTag("history_filter_media").assertHeightIsAtLeast(48.dp)
+        composeTestRule.onAllNodesWithTag("history_filter_volume").assertCountEquals(0)
+        // Switch to Geometry filter -> empty results -> Reset button appears
+        composeTestRule.onNodeWithTag("history_filter_geometry").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onAllNodesWithText("書桌寬度").assertCountEquals(0)
         composeTestRule.onNodeWithTag("history_reset_filters_button").assertIsDisplayed().performClick()
@@ -602,5 +743,54 @@ class Phase2PolishAndBehaviorTest {
         composeTestRule.onNodeWithTag("clear_all_points_button").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
         assertTrue(vm.capturedPoints.isEmpty())
+    }
+
+    @Test
+    fun `ModernArCameraView supports direct tap-to-place on AR live viewport in simulation mode`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.CAMERA)
+        val shadowPm = Shadows.shadowOf(app.packageManager)
+        val arCoreInfo = PackageInfo().apply {
+            packageName = "com.google.ar.core"
+            applicationInfo = ApplicationInfo().apply {
+                packageName = "com.google.ar.core"
+                enabled = true
+            }
+        }
+
+        val vm = vmRule.create(app)
+        vm.setCameraSimulationActive(true)
+
+        composeTestRule.mainClock.autoAdvance = false
+        try {
+            composeTestRule.setContent {
+                MyApplicationTheme(dynamicColor = false) {
+                    ModernArCameraView(
+                        viewModel = vm,
+                        onShowHistoryClick = {},
+                        onShowSettingsClick = {}
+                    )
+                }
+            }
+
+            repeat(4) {
+                composeTestRule.mainClock.advanceTimeByFrame()
+            }
+
+            // Register com.google.ar.core after initial ARCore availability check so
+            // Robolectric does not bind ARCore's InstallServiceImpl with a null IBinder.
+            shadowPm.installPackage(arCoreInfo)
+
+            composeTestRule.onNodeWithTag("ar_live_viewport")
+                .assertIsDisplayed()
+                .performTouchInput { click(center) }
+
+            composeTestRule.mainClock.advanceTimeBy(400)
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            assertEquals(1, vm.getCapturedPointsSnapshot().size)
+        } finally {
+            composeTestRule.mainClock.autoAdvance = true
+        }
     }
 }

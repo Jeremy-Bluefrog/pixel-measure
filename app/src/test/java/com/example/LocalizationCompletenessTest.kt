@@ -15,7 +15,6 @@ import com.example.ui.screens.HistorySheetContent
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.WelcomeScreen
 import com.example.ui.theme.MyApplicationTheme
-import com.example.ui.viewmodel.MeasureViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals

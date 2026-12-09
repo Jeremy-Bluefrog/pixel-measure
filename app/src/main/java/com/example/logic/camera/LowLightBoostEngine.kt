@@ -2,7 +2,6 @@ package com.example.logic.camera
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Color
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.CaptureResult

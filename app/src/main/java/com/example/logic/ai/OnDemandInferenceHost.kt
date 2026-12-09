@@ -17,7 +17,6 @@ import java.io.Closeable
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.Executors
-import kotlin.math.abs
 
 /**
  * Isolated single-thread on-demand ONNX Runtime inference host.

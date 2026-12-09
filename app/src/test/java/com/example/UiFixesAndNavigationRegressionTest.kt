@@ -10,6 +10,7 @@ import com.example.ui.theme.AppIcons
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -234,7 +235,8 @@ class UiFixesAndNavigationRegressionTest {
 
         composeTestRule.onNodeWithTag("submode_selector_button").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         composeTestRule.onNodeWithTag("submode_dropdown_button").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-        composeTestRule.onNodeWithTag("unit_selector_button").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        composeTestRule.onAllNodesWithTag("unit_selector_button").assertCountEquals(0)
+        composeTestRule.onNodeWithTag("top_ai_engine_button").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         composeTestRule.onNodeWithTag("flashlight_toggle_button").assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
         composeTestRule.onNodeWithTag("top_history_button").assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
         composeTestRule.onNodeWithTag("top_settings_button").assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
@@ -263,7 +265,7 @@ class UiFixesAndNavigationRegressionTest {
     }
 
     @Test
-    fun `AdaptiveNavigationRail unit and settings buttons meet 48dp minimum touch targets`() {
+    fun `AdaptiveNavigationRail torch and settings buttons meet 48dp minimum touch targets without unit shortcut`() {
         composeTestRule.setContent {
             MyApplicationTheme(dynamicColor = false) {
                 CompositionLocalProvider(
@@ -279,8 +281,6 @@ class UiFixesAndNavigationRegressionTest {
                         onModeSelected = {},
                         cameraLabel = "AR 測量",
                         rulerLabel = "螢幕尺",
-                        selectedUnit = "cm",
-                        onSelectUnit = {},
                         isTorchOn = false,
                         onToggleTorch = {},
                         recordCount = 3,
@@ -292,7 +292,8 @@ class UiFixesAndNavigationRegressionTest {
             }
         }
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("rail_unit_button").assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        composeTestRule.onAllNodesWithTag("rail_unit_button").assertCountEquals(0)
+        composeTestRule.onNodeWithTag("rail_torch_button").assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
         composeTestRule.onNodeWithTag("rail_settings_button").assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
     }
 

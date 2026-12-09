@@ -71,10 +71,12 @@ fun MeasurementGuidancePill(
     val guidedCalibrationState by viewModel.guidedCalibrationState.collectAsStateWithLifecycle()
     val isCameraFocusSettled by viewModel.isCameraFocusSettled.collectAsStateWithLifecycle()
     val isImageEdgeSnapped by viewModel.isImageEdgeSnapped.collectAsStateWithLifecycle()
+    val isVerticalGuideSnapped by viewModel.isVerticalGuideSnapped.collectAsStateWithLifecycle()
     val currentLang = LocalAppLanguage.current
 
     val isScanningPlanes = arCoreStatus == ArCoreEngineStatus.ACTIVE &&
         !isSnapped &&
+        !isVerticalGuideSnapped &&
         !isWaitingForSecondPoint &&
         !isMeasurementAvailable &&
         !guidedCalibrationState.isActive &&
@@ -82,7 +84,7 @@ fun MeasurementGuidancePill(
         surfaceQuality.warning == GeometryWarning.NONE
 
     val infiniteTransition = rememberInfiniteTransition(label = "GuidancePillPulse")
-    val pulseScale by if (isSnapped || isImageEdgeSnapped) {
+    val pulseScale by if (isSnapped || isImageEdgeSnapped || isVerticalGuideSnapped) {
         infiniteTransition.animateFloat(
             initialValue = 0.94f,
             targetValue = 1.08f,
@@ -106,6 +108,7 @@ fun MeasurementGuidancePill(
         isSnapped,
         isCameraFocusSettled,
         isImageEdgeSnapped,
+        isVerticalGuideSnapped,
         subMode,
         autoDetectedType,
         liveDistanceMeters,
@@ -222,18 +225,6 @@ fun MeasurementGuidancePill(
                         TranslationManager.formatString("guide_edge_len_fmt", currentLang, distStr),
                         cs.tertiary
                     )
-                    2 -> Quad(
-                        AppIcons.Height,
-                        TranslationManager.getString("guide_height_up_title", currentLang),
-                        TranslationManager.formatString("guide_height_up_sub_fmt", currentLang, distStr),
-                        cs.secondary
-                    )
-                    3 -> Quad(
-                        AppIcons.ViewInAr,
-                        TranslationManager.getString("guide_box_diag_title", currentLang),
-                        TranslationManager.formatString("guide_box_diag_sub_fmt", currentLang, distStr),
-                        cs.tertiary
-                    )
                     4 -> {
                         if (capturedPointsCount == 2) {
                             Quad(
@@ -271,12 +262,21 @@ fun MeasurementGuidancePill(
                             )
                         }
                     }
-                    else -> Quad(
-                        AppIcons.Straighten,
-                        TranslationManager.getString("guide_end_title", currentLang),
-                        TranslationManager.formatString("guide_end_sub_fmt", currentLang, distStr),
-                        cs.primary
-                    )
+                    else -> if (isVerticalGuideSnapped) {
+                        Quad(
+                            AppIcons.Height,
+                            TranslationManager.getString("guide_vertical_snapped_title", currentLang),
+                            TranslationManager.formatString("guide_vertical_snapped_sub_fmt", currentLang, distStr),
+                            cs.tertiary
+                        )
+                    } else {
+                        Quad(
+                            AppIcons.Straighten,
+                            TranslationManager.getString("guide_end_title", currentLang),
+                            TranslationManager.formatString("guide_end_sub_fmt", currentLang, distStr),
+                            cs.primary
+                        )
+                    }
                 }
             }
             subMode == 1 && capturedPointsCount >= 3 && isMeasurementAvailable -> {
@@ -286,18 +286,6 @@ fun MeasurementGuidancePill(
                     AppIcons.SquareFoot,
                     TranslationManager.formatString("guide_area_done_fmt", currentLang, capturedPointsCount),
                     TranslationManager.formatString("guide_edge_done_fmt", currentLang, distStr),
-                    cs.tertiary
-                )
-            }
-            subMode == 3 && capturedPointsCount >= 2 && isMeasurementAvailable -> {
-                Quad(
-                    AppIcons.ViewInAr,
-                    TranslationManager.getString("guide_vol_done_title", currentLang),
-                    TranslationManager.formatString(
-                        "guide_vol_done_fmt",
-                        currentLang,
-                        viewModel.formatVolume(viewModel.calculateBoundingBox().volume, selectedUnit)
-                    ),
                     cs.tertiary
                 )
             }
@@ -332,8 +320,6 @@ fun MeasurementGuidancePill(
                 val nextSegment = (capturedPointsCount / 2) + 1
                 val role = when (subMode) {
                     1 -> TranslationManager.getString("guide_set_area_1", currentLang)
-                    2 -> TranslationManager.getString("guide_set_ground_base", currentLang)
-                    3 -> TranslationManager.getString("guide_set_box_start", currentLang)
                     4 -> TranslationManager.getString("guide_set_circle_1", currentLang)
                     5 -> TranslationManager.getString("guide_set_angle_1", currentLang)
                     else -> if (capturedPointsCount == 0) {

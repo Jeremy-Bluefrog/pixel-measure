@@ -5,7 +5,6 @@ import android.view.TextureView
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -142,8 +141,6 @@ fun ModernArBottomDeck(
         label = "addFabIconColor"
     )
 
-    val surroundVolumeResult by viewModel.surroundVolumeResult.collectAsStateWithLifecycle()
-
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -154,9 +151,8 @@ fun ModernArBottomDeck(
     ) {
         // 1. Real-Time Measurement Completed Summary Card (M3 Expressive Spring + Numeral Typography + Connected Actions)
         val minPointsForSummary = if (subMode == 1 || subMode == 5) 3 else 2
-        val showSurroundSummary = subMode == 3 && surroundVolumeResult?.success == true
         AnimatedVisibility(
-            visible = (hasCapturedPoints && capturedPointsCount >= minPointsForSummary) || showSurroundSummary,
+            visible = hasCapturedPoints && capturedPointsCount >= minPointsForSummary,
             enter = fadeIn(animationSpec = ExpressiveMotion.effectsDefault()) +
                 expandVertically(animationSpec = ExpressiveMotion.spatialDefault()) +
                 scaleIn(initialScale = 0.92f, animationSpec = ExpressiveMotion.spatialDefault()),
@@ -500,18 +496,15 @@ private fun LiveDistanceBadge(
 ) {
     val liveDistanceMeters by viewModel.liveDistanceMeters.collectAsStateWithLifecycle()
     val liveAngleDegrees by viewModel.liveAngleDegrees.collectAsStateWithLifecycle()
+    val isVerticalGuideSnapped by viewModel.isVerticalGuideSnapped.collectAsStateWithLifecycle()
     val badgeText = when {
         subMode == 5 && capturedPointsCount == 2 -> {
             val angleStr = liveAngleDegrees?.let { String.format(Locale.US, "%.1f°", it) } ?: tr("ar_calculating")
             tr("ar_live_angle_fmt", angleStr)
         }
-        subMode == 2 -> {
+        subMode == 0 && isVerticalGuideSnapped -> {
             val hStr = liveDistanceMeters?.let { viewModel.formatLength(it, selectedUnit) } ?: tr("ar_measuring")
             tr("ar_live_height_fmt", hStr)
-        }
-        subMode == 3 -> {
-            val diagStr = liveDistanceMeters?.let { viewModel.formatLength(it, selectedUnit) } ?: tr("ar_measuring")
-            tr("ar_live_diag_fmt", diagStr)
         }
         subMode == 4 -> {
             val dStr = liveDistanceMeters?.let { viewModel.formatLength(it, selectedUnit) } ?: tr("ar_measuring")
@@ -562,25 +555,27 @@ private fun MeasurementLiveSummaryCard(
     modifier: Modifier = Modifier
 ) {
     val capturedPoints = viewModel.capturedPoints
-    val surroundVolumeResult by viewModel.surroundVolumeResult.collectAsStateWithLifecycle()
-    val hasSurroundResult = surroundVolumeResult?.success == true && subMode == 3
-    if (capturedPoints.size < 2 && !hasSurroundResult) return
+    if (capturedPoints.size < 2) return
 
     val clipboardManager = LocalClipboardManager.current
     val haptic = LocalHapticFeedback.current
     var isCopied by remember { mutableStateOf(false) }
     var isSaved by remember { mutableStateOf(false) }
 
-    LaunchedEffect(capturedPoints.size, surroundVolumeResult) {
+    LaunchedEffect(capturedPoints.size) {
         isSaved = false
         isCopied = false
+    }
+    LaunchedEffect(isCopied) {
+        if (isCopied) {
+            kotlinx.coroutines.delay(1800L)
+            isCopied = false
+        }
     }
 
     val autoDetectedType by viewModel.autoDetectedType.collectAsStateWithLifecycle()
     val effectiveType = if (subMode == 0) autoDetectedType else when (subMode) {
         1 -> "AREA"
-        2 -> "HEIGHT"
-        3 -> "VOLUME"
         4 -> "CIRCLE"
         5 -> "ANGLE"
         else -> "DISTANCE"
@@ -599,19 +594,6 @@ private fun MeasurementLiveSummaryCard(
             val ft = String.format(Locale.US, "%.2f ft", h * 3.28084)
             val inch = String.format(Locale.US, "%.1f in", h * 39.3701)
             Triple(tr("ar_summary_height_fmt", viewModel.formatLength(h, selectedUnit)), "$cm · $ft · $inch", AppIcons.Height)
-        }
-        "VOLUME" -> {
-            val meshRes = surroundVolumeResult?.takeIf { it.success }
-            if (meshRes != null) {
-                val liters = String.format(Locale.US, "%.1f L", meshRes.volumeCubicMeters * 1000.0)
-                val dims = "${viewModel.formatLength(meshRes.lengthMeters, selectedUnit)} × ${viewModel.formatLength(meshRes.widthMeters, selectedUnit)} × ${viewModel.formatLength(meshRes.heightMeters, selectedUnit)}"
-                Triple(viewModel.formatVolume(meshRes.volumeCubicMeters, selectedUnit), "$dims · $liters", AppIcons.ViewInAr)
-            } else {
-                val box = viewModel.calculateBoundingBox()
-                val liters = String.format(Locale.US, "%.1f L", box.volume * 1000.0)
-                val dims = "${viewModel.formatLength(box.lengthX, selectedUnit)} × ${viewModel.formatLength(box.widthZ, selectedUnit)} × ${viewModel.formatLength(box.heightY, selectedUnit)}"
-                Triple(viewModel.formatVolume(box.volume, selectedUnit), "$dims · $liters", AppIcons.ViewInAr)
-            }
         }
         "CIRCLE" -> {
             val circle = viewModel.calculateCircle()

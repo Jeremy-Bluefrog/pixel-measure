@@ -54,6 +54,28 @@ import com.example.ui.i18n.tr
 import com.example.ui.theme.ExpressiveCookie8Shape
 import com.example.ui.theme.ExpressiveTypography
 import com.example.ui.theme.GoogleSansRounded
+import com.example.ui.theme.PrecisionAmber
+import com.example.ui.theme.PrecisionBrightLime
+import com.example.ui.theme.PrecisionCoralLight
+import com.example.ui.theme.PrecisionElectricBlue
+import com.example.ui.theme.PrecisionGoldLight
+import com.example.ui.theme.PrecisionLime
+import com.example.ui.theme.PrecisionPixelBlue
+import com.example.ui.theme.PrecisionRose
+import com.example.ui.theme.PreviewDarkBg
+import com.example.ui.theme.PreviewLightBg
+import com.example.ui.theme.RulerContrastBg
+import com.example.ui.theme.RulerContrastOnSurface
+import com.example.ui.theme.RulerContrastPrimary
+import com.example.ui.theme.RulerNeonOnSurface
+import com.example.ui.theme.RulerNeonPrimary
+import com.example.ui.theme.RulerNeonSurface
+import com.example.ui.theme.Slate100
+import com.example.ui.theme.Slate200
+import com.example.ui.theme.Slate400
+import com.example.ui.theme.Slate600
+import com.example.ui.theme.Slate800
+import com.example.ui.theme.Slate900
 import java.util.Locale
 
 val LocalSettingsEmbeddedInTwoPane = compositionLocalOf { false }
@@ -244,7 +266,7 @@ fun ThemeAndAppearancePage(
 
         Surface(
             shape = RoundedCornerShape(20.dp),
-            color = if (isPreviewDark) Color(0xFF101727) else Color(0xFFF3F6FC),
+            color = if (isPreviewDark) PreviewDarkBg else PreviewLightBg,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -262,13 +284,13 @@ fun ThemeAndAppearancePage(
                         },
                         fontFamily = GoogleSansRounded,
                         fontWeight = FontWeight.Bold,
-                        color = if (isPreviewDark) Color(0xFFE2E8F0) else Color(0xFF0F172A)
+                        color = if (isPreviewDark) Slate200 else Slate900
                     )
                     Text(
                         text = tr("set_sub_theme_sync_note"),
                         fontFamily = GoogleSansRounded,
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (isPreviewDark) Color(0xFF94A3B8) else Color(0xFF475569)
+                        color = if (isPreviewDark) Slate400 else Slate600
                     )
                 }
                 Surface(
@@ -381,10 +403,10 @@ fun ArVisualStylePage(
     val paletteSwatches = remember(lang) {
         listOf(
             Triple("DYNAMIC", TranslationManager.getString("set_palette_dynamic", lang), Color.Unspecified),
-            Triple("PIXEL_BLUE", TranslationManager.getString("set_palette_pixel_blue", lang), Color(0xFF4C8DF6)),
-            Triple("NEON_LIME", TranslationManager.getString("set_palette_neon_lime", lang), Color(0xFF22C55E)),
-            Triple("AMBER_GOLD", TranslationManager.getString("set_palette_amber_gold", lang), Color(0xFFF59E0B)),
-            Triple("CORAL_ROSE", TranslationManager.getString("set_palette_coral_rose", lang), Color(0xFFF43F5E))
+            Triple("PIXEL_BLUE", TranslationManager.getString("set_palette_pixel_blue", lang), PrecisionPixelBlue),
+            Triple("NEON_LIME", TranslationManager.getString("set_palette_neon_lime", lang), PrecisionLime),
+            Triple("AMBER_GOLD", TranslationManager.getString("set_palette_amber_gold", lang), PrecisionAmber),
+            Triple("CORAL_ROSE", TranslationManager.getString("set_palette_coral_rose", lang), PrecisionRose)
         )
     }
     val fontOptions = remember(lang) {
@@ -411,17 +433,17 @@ fun ArVisualStylePage(
     val themePrimary = MaterialTheme.colorScheme.primary
     val themeTertiary = MaterialTheme.colorScheme.tertiary
     val previewStrokeColor = when (arAccentPalette) {
-        "PIXEL_BLUE" -> Color(0xFF4C8DF6)
-        "NEON_LIME" -> Color(0xFF22C55E)
-        "AMBER_GOLD" -> Color(0xFFF59E0B)
-        "CORAL_ROSE" -> Color(0xFFF43F5E)
+        "PIXEL_BLUE" -> PrecisionPixelBlue
+        "NEON_LIME" -> PrecisionLime
+        "AMBER_GOLD" -> PrecisionAmber
+        "CORAL_ROSE" -> PrecisionRose
         else -> themePrimary
     }
     val previewRingColor = when (arAccentPalette) {
-        "PIXEL_BLUE" -> Color(0xFF38BDF8)
-        "NEON_LIME" -> Color(0xFFA3E635)
-        "AMBER_GOLD" -> Color(0xFFFDE047)
-        "CORAL_ROSE" -> Color(0xFFFB7185)
+        "PIXEL_BLUE" -> PrecisionElectricBlue
+        "NEON_LIME" -> PrecisionBrightLime
+        "AMBER_GOLD" -> PrecisionGoldLight
+        "CORAL_ROSE" -> PrecisionCoralLight
         else -> themeTertiary
     }
 
@@ -435,7 +457,7 @@ fun ArVisualStylePage(
         // Live Canvas Preview (shows line, reticle style, color palette & badge)
         Surface(
             shape = RoundedCornerShape(20.dp),
-            color = Color(0xFF0F172A),
+            color = Slate900,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
             modifier = Modifier
                 .fillMaxWidth()
@@ -1208,9 +1230,9 @@ fun ToolsCustomizationPage(
     }
 
     val (previewBg, previewAccent, previewText) = when (rulerTheme) {
-        "STEEL" -> Triple(Color(0xFF1E293B), Color(0xFF94A3B8), Color(0xFFF1F5F9))
-        "NEON_CYAN" -> Triple(Color(0xFF091522), Color(0xFF22D3EE), Color(0xFFCFFAFE))
-        "HIGH_CONTRAST" -> Triple(Color(0xFF18181B), Color(0xFFFACC15), Color(0xFFFEF08A))
+        "STEEL" -> Triple(Slate800, Slate400, Slate100)
+        "NEON_CYAN" -> Triple(RulerNeonSurface, RulerNeonPrimary, RulerNeonOnSurface)
+        "HIGH_CONTRAST" -> Triple(RulerContrastBg, RulerContrastPrimary, RulerContrastOnSurface)
         else -> Triple(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onSurface)
     }
 

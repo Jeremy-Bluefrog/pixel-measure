@@ -1,11 +1,6 @@
 package com.example.ui.components
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -43,7 +38,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.logic.TranslationManager
 import com.example.ui.i18n.LocalAppLanguage
 import com.example.ui.i18n.tr
-import com.example.ui.theme.ExpressiveMotion
 import com.example.ui.theme.ExpressiveTypography
 import com.example.ui.theme.GoogleSansRounded
 import com.example.ui.viewmodel.CalibrationReferencePreset

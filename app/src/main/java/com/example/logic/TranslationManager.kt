@@ -124,12 +124,10 @@ object TranslationManager {
     )
 
     private fun getLanguageMap(code: String): Map<String, String>? {
-        TranslationDataCore.entries[code]?.let { return it }
-        return when (code) {
-            "ja", "ko", "vi", "th", "id", "hi", "ar", "ru" -> TranslationDataMajor1.entries[code]
-            "es", "es-419", "fr", "fr-CA", "de", "it", "pt", "pt-BR" -> TranslationDataMajor2.entries[code]
-            else -> TranslationDataExtended1.entries[code] ?: TranslationDataExtended2.entries[code]
-        }
+        TranslationDataCore.getLanguageMap(code)?.let { return it }
+        TranslationDataMajor1.getLanguageMap(code)?.let { return it }
+        TranslationDataMajor2.getLanguageMap(code)?.let { return it }
+        return TranslationDataExtended1.entries[code] ?: TranslationDataExtended2.entries[code]
     }
 
     private val translations: Map<String, Map<String, String>> by lazy {
@@ -154,8 +152,8 @@ object TranslationManager {
             getLanguageMap(baseCode)?.get(key)?.takeIf { it.isNotEmpty() }?.let { return it }
         }
 
-        TranslationDataCore.entries["en"]?.get(key)?.takeIf { it.isNotEmpty() }?.let { return it }
-        TranslationDataCore.entries["zh-TW"]?.get(key)?.takeIf { it.isNotEmpty() }?.let { return it }
+        TranslationDataCore.getLanguageMap("en")?.get(key)?.takeIf { it.isNotEmpty() }?.let { return it }
+        TranslationDataCore.getLanguageMap("zh-TW")?.get(key)?.takeIf { it.isNotEmpty() }?.let { return it }
         return key
     }
 
@@ -166,7 +164,7 @@ object TranslationManager {
         }.getOrDefault(template)
     }
 
-    fun allKeys(): Set<String> = TranslationDataCore.entries["zh-TW"]?.keys ?: emptySet()
+    fun allKeys(): Set<String> = TranslationDataCore.getLanguageMap("zh-TW")?.keys ?: emptySet()
 
     fun allTranslationsMap(): Map<String, Map<String, String>> = translations
 

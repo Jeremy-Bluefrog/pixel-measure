@@ -460,184 +460,201 @@ class HighSpeedCamera2Manager(private val context: Context) {
             return
         }
 
-        // If cameraDevice was opened but session is null or stale, safely close it first
-        if (cameraDevice != null) {
-            try {
-                captureSession?.close()
-                captureSession = null
-                cameraDevice?.close()
-                cameraDevice = null
-            } catch (_: Exception) {}
+        val initialTexture = textureView.surfaceTexture
+        if (initialTexture == null) {
+            Log.w(TAG, "TextureView surfaceTexture is null, waiting for surface availability.")
+            onSessionConfigured?.invoke(false, previewSize ?: Size(0, 0))
+            return
         }
 
         isClosed = false
         isOpening = true
+        activeTextureView = WeakReference(textureView)
         val sessionGen = cameraGeneration.incrementAndGet()
         startBackgroundThread()
+        val bgHandler = backgroundHandler
+        if (bgHandler == null) {
+            isOpening = false
+            onSessionConfigured?.invoke(false, previewSize ?: Size(0, 0))
+            return
+        }
 
-        try {
-            val mgr = cameraManager
-            val cameraIdList = try { mgr?.cameraIdList ?: emptyArray() } catch (_: Throwable) { emptyArray() }
-            if (mgr == null || cameraIdList.isEmpty()) {
-                Log.e(TAG, "No camera available on device, entering simulation fallback mode.")
+        bgHandler.post {
+            if (isClosed || cameraGeneration.get() != sessionGen) {
                 isOpening = false
-                onSessionConfigured?.invoke(false, Size(0, 0))
-                mainHandler.post {
-                    if (!isClosed && cameraGeneration.get() == sessionGen) {
-                        onCameraUnavailable?.invoke()
-                    }
-                }
-                return
+                return@post
             }
 
-            // Select camera according to preferred facing (Back vs Front) and ARCore CameraConfig ID
-            val targetFacing = preferredFacing
-            val activeSharedCamera = if (targetFacing == CameraCharacteristics.LENS_FACING_BACK) sharedCamera else null
-            val prefId = preferredCameraId
-            val cameraId = if (targetFacing == CameraCharacteristics.LENS_FACING_BACK &&
-                prefId != null &&
-                cameraIdList.contains(prefId)
-            ) {
-                prefId
-            } else {
-                cameraIdList.firstOrNull { id ->
-                    try {
-                        mgr.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING) == targetFacing
-                    } catch (_: Throwable) { false }
-                } ?: cameraIdList.firstOrNull { id ->
-                    try {
-                        mgr.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING) ==
-                                CameraCharacteristics.LENS_FACING_BACK
-                    } catch (_: Throwable) { false }
-                } ?: cameraIdList.first()
-            }
-
-            activeCameraId = cameraId
-            val characteristics = mgr.getCameraCharacteristics(cameraId)
-            activeCharacteristics = characteristics
-            val facing = characteristics.get(CameraCharacteristics.LENS_FACING)
-            isFrontFacing = facing == CameraCharacteristics.LENS_FACING_FRONT
-            sensorOrientation = characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
-            isFlashSupported = characteristics.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
-            val aspectToMatch = if (activeSharedCamera != null) preferredAspectRatio else null
-            val optimalSize = selectOptimalPreviewSize(characteristics, aspectToMatch)
-            previewSize = optimalSize
-
-            val texture = textureView.surfaceTexture
-            if (texture == null) {
-                Log.w(TAG, "TextureView surfaceTexture is null, waiting for surface availability.")
-                isOpening = false
-                onSessionConfigured?.invoke(false, optimalSize)
-                return
-            }
-
-            activeTextureView = WeakReference(textureView)
-
-            // Configure default buffer size matching hardware camera output
-            texture.setDefaultBufferSize(optimalSize.width, optimalSize.height)
-            previewSurface?.release()
-            val surface = Surface(texture)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            // If cameraDevice was opened but session is null or stale, safely close it on background thread
+            if (cameraDevice != null) {
                 try {
-                    val targetRate = if (preferHighFps) thermalMaxFps.toFloat().coerceAtMost(60f) else 30f
-                    surface.setFrameRate(targetRate, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
-                } catch (_: Throwable) {}
+                    captureSession?.close()
+                    captureSession = null
+                    cameraDevice?.close()
+                    cameraDevice = null
+                } catch (_: Exception) {}
             }
-            previewSurface = surface
 
-            val stateCallback = object : CameraDevice.StateCallback() {
-                override fun onOpened(camera: CameraDevice) {
+            try {
+                val mgr = cameraManager
+                val cameraIdList = try { mgr?.cameraIdList ?: emptyArray() } catch (_: Throwable) { emptyArray() }
+                if (mgr == null || cameraIdList.isEmpty()) {
+                    Log.e(TAG, "No camera available on device, entering simulation fallback mode.")
                     isOpening = false
-                    if (isClosed || cameraGeneration.get() != sessionGen) {
-                        try { camera.close() } catch (_: Exception) {}
-                        return
-                    }
-                    cameraDevice = camera
-                    openRetryCount = 0
-                    mainHandler.post { onCameraAvailable?.invoke() }
-                    configureSession(camera, surface, optimalSize, characteristics, activeSharedCamera, sessionGen, onSessionConfigured)
-                }
-
-                override fun onDisconnected(camera: CameraDevice) {
-                    isOpening = false
-                    Log.i(TAG, "Camera disconnected")
-                    try { camera.close() } catch (_: Exception) {}
-                    if (cameraDevice == camera) {
-                        cameraDevice = null
-                    }
-                    if (!isClosed && cameraGeneration.get() == sessionGen && openRetryCount < 3) {
-                        openRetryCount++
-                        val backoffMs = 250L * openRetryCount
-                        mainHandler.postDelayed({
-                            if (!isClosed && cameraGeneration.get() == sessionGen && textureView.isAvailable) {
-                                openCameraAndStartSession(textureView, onSessionConfigured)
-                            }
-                        }, backoffMs)
-                    }
-                }
-
-                override fun onError(camera: CameraDevice, error: Int) {
-                    isOpening = false
-                    Log.e(TAG, "Camera device error: $error (retry=$openRetryCount)")
-                    try { camera.close() } catch (_: Exception) {}
-                    if (cameraDevice == camera) {
-                        cameraDevice = null
-                    }
-
-                    if (!isClosed && cameraGeneration.get() == sessionGen && openRetryCount < 3) {
-                        openRetryCount++
-                        val backoffMs = 250L * openRetryCount
-                        mainHandler.postDelayed({
-                            if (!isClosed && cameraGeneration.get() == sessionGen && textureView.isAvailable) {
-                                openCameraAndStartSession(textureView, onSessionConfigured)
-                            } else {
-                                onSessionConfigured?.invoke(false, optimalSize)
-                            }
-                        }, backoffMs)
-                    } else {
-                        onSessionConfigured?.invoke(false, optimalSize)
+                    onSessionConfigured?.invoke(false, Size(0, 0))
+                    mainHandler.post {
                         if (!isClosed && cameraGeneration.get() == sessionGen) {
-                            mainHandler.post { onCameraUnavailable?.invoke() }
+                            onCameraUnavailable?.invoke()
+                        }
+                    }
+                    return@post
+                }
+
+                // Select camera according to preferred facing (Back vs Front) and ARCore CameraConfig ID
+                val targetFacing = preferredFacing
+                val activeSharedCamera = if (targetFacing == CameraCharacteristics.LENS_FACING_BACK) sharedCamera else null
+                val prefId = preferredCameraId
+                val cameraId = if (targetFacing == CameraCharacteristics.LENS_FACING_BACK &&
+                    prefId != null &&
+                    cameraIdList.contains(prefId)
+                ) {
+                    prefId
+                } else {
+                    cameraIdList.firstOrNull { id ->
+                        try {
+                            mgr.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING) == targetFacing
+                        } catch (_: Throwable) { false }
+                    } ?: cameraIdList.firstOrNull { id ->
+                        try {
+                            mgr.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING) ==
+                                    CameraCharacteristics.LENS_FACING_BACK
+                        } catch (_: Throwable) { false }
+                    } ?: cameraIdList.first()
+                }
+
+                activeCameraId = cameraId
+                val characteristics = mgr.getCameraCharacteristics(cameraId)
+                activeCharacteristics = characteristics
+                val facing = characteristics.get(CameraCharacteristics.LENS_FACING)
+                isFrontFacing = facing == CameraCharacteristics.LENS_FACING_FRONT
+                sensorOrientation = characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
+                isFlashSupported = characteristics.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+                val aspectToMatch = if (activeSharedCamera != null) preferredAspectRatio else null
+                val optimalSize = selectOptimalPreviewSize(characteristics, aspectToMatch)
+                previewSize = optimalSize
+
+                if (isClosed || cameraGeneration.get() != sessionGen) {
+                    isOpening = false
+                    return@post
+                }
+
+                val texture = activeTextureView?.get()?.surfaceTexture ?: initialTexture
+                // Configure default buffer size matching hardware camera output
+                texture.setDefaultBufferSize(optimalSize.width, optimalSize.height)
+                previewSurface?.release()
+                val surface = Surface(texture)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    try {
+                        val targetRate = if (preferHighFps) thermalMaxFps.toFloat().coerceAtMost(60f) else 30f
+                        surface.setFrameRate(targetRate, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
+                    } catch (_: Throwable) {}
+                }
+                previewSurface = surface
+
+                val stateCallback = object : CameraDevice.StateCallback() {
+                    override fun onOpened(camera: CameraDevice) {
+                        isOpening = false
+                        if (isClosed || cameraGeneration.get() != sessionGen) {
+                            try { camera.close() } catch (_: Exception) {}
+                            return
+                        }
+                        cameraDevice = camera
+                        openRetryCount = 0
+                        mainHandler.post { onCameraAvailable?.invoke() }
+                        configureSession(camera, surface, optimalSize, characteristics, activeSharedCamera, sessionGen, onSessionConfigured)
+                    }
+
+                    override fun onDisconnected(camera: CameraDevice) {
+                        isOpening = false
+                        Log.i(TAG, "Camera disconnected")
+                        try { camera.close() } catch (_: Exception) {}
+                        if (cameraDevice == camera) {
+                            cameraDevice = null
+                        }
+                        if (!isClosed && cameraGeneration.get() == sessionGen && openRetryCount < 3) {
+                            openRetryCount++
+                            val backoffMs = 250L * openRetryCount
+                            mainHandler.postDelayed({
+                                if (!isClosed && cameraGeneration.get() == sessionGen && textureView.isAvailable) {
+                                    openCameraAndStartSession(textureView, onSessionConfigured)
+                                }
+                            }, backoffMs)
+                        }
+                    }
+
+                    override fun onError(camera: CameraDevice, error: Int) {
+                        isOpening = false
+                        Log.e(TAG, "Camera device error: $error (retry=$openRetryCount)")
+                        try { camera.close() } catch (_: Exception) {}
+                        if (cameraDevice == camera) {
+                            cameraDevice = null
+                        }
+
+                        if (!isClosed && cameraGeneration.get() == sessionGen && openRetryCount < 3) {
+                            openRetryCount++
+                            val backoffMs = 250L * openRetryCount
+                            mainHandler.postDelayed({
+                                if (!isClosed && cameraGeneration.get() == sessionGen && textureView.isAvailable) {
+                                    openCameraAndStartSession(textureView, onSessionConfigured)
+                                } else {
+                                    onSessionConfigured?.invoke(false, optimalSize)
+                                }
+                            }, backoffMs)
+                        } else {
+                            onSessionConfigured?.invoke(false, optimalSize)
+                            if (!isClosed && cameraGeneration.get() == sessionGen) {
+                                mainHandler.post { onCameraUnavailable?.invoke() }
+                            }
                         }
                     }
                 }
-            }
 
-            val wrappedCallback = activeSharedCamera?.createARDeviceStateCallback(stateCallback, backgroundHandler) ?: stateCallback
-            mgr.openCamera(cameraId, wrappedCallback, backgroundHandler)
+                val wrappedCallback = activeSharedCamera?.createARDeviceStateCallback(stateCallback, bgHandler) ?: stateCallback
+                mgr.openCamera(cameraId, wrappedCallback, bgHandler)
 
-        } catch (cae: CameraAccessException) {
-            isOpening = false
-            val isTransient = cae.reason == CameraAccessException.CAMERA_IN_USE ||
-                cae.reason == CameraAccessException.MAX_CAMERAS_IN_USE ||
-                cae.reason == CameraAccessException.CAMERA_DISCONNECTED
-            if (isTransient && !isClosed && cameraGeneration.get() == sessionGen && openRetryCount < 3) {
-                openRetryCount++
-                val backoffMs = 250L * openRetryCount
-                Log.w(TAG, "Transient CameraAccessException (reason=${cae.reason}), retrying in ${backoffMs}ms...")
-                mainHandler.postDelayed({
-                    if (!isClosed && cameraGeneration.get() == sessionGen && textureView.isAvailable) {
-                        openCameraAndStartSession(textureView, onSessionConfigured)
-                    } else {
-                        onSessionConfigured?.invoke(false, previewSize ?: Size(0, 0))
+            } catch (cae: CameraAccessException) {
+                isOpening = false
+                val isTransient = cae.reason == CameraAccessException.CAMERA_IN_USE ||
+                    cae.reason == CameraAccessException.MAX_CAMERAS_IN_USE ||
+                    cae.reason == CameraAccessException.CAMERA_DISCONNECTED
+                if (isTransient && !isClosed && cameraGeneration.get() == sessionGen && openRetryCount < 3) {
+                    openRetryCount++
+                    val backoffMs = 250L * openRetryCount
+                    Log.w(TAG, "Transient CameraAccessException (reason=${cae.reason}), retrying in ${backoffMs}ms...")
+                    mainHandler.postDelayed({
+                        if (!isClosed && cameraGeneration.get() == sessionGen && textureView.isAvailable) {
+                            openCameraAndStartSession(textureView, onSessionConfigured)
+                        } else {
+                            onSessionConfigured?.invoke(false, previewSize ?: Size(0, 0))
+                        }
+                    }, backoffMs)
+                } else {
+                    Log.e(TAG, "Failed to open camera (reason=${cae.reason}): ${cae.message}", cae)
+                    onSessionConfigured?.invoke(false, previewSize ?: Size(0, 0))
+                    mainHandler.post {
+                        if (!isClosed && cameraGeneration.get() == sessionGen) {
+                            onCameraUnavailable?.invoke()
+                        }
                     }
-                }, backoffMs)
-            } else {
-                Log.e(TAG, "Failed to open camera (reason=${cae.reason}): ${cae.message}", cae)
+                }
+            } catch (e: Throwable) {
+                isOpening = false
+                Log.e(TAG, "Failed to open camera: ${e.message}", e)
                 onSessionConfigured?.invoke(false, previewSize ?: Size(0, 0))
                 mainHandler.post {
                     if (!isClosed && cameraGeneration.get() == sessionGen) {
                         onCameraUnavailable?.invoke()
                     }
-                }
-            }
-        } catch (e: Throwable) {
-            isOpening = false
-            Log.e(TAG, "Failed to open camera: ${e.message}", e)
-            onSessionConfigured?.invoke(false, previewSize ?: Size(0, 0))
-            mainHandler.post {
-                if (!isClosed && cameraGeneration.get() == sessionGen) {
-                    onCameraUnavailable?.invoke()
                 }
             }
         }
@@ -941,7 +958,10 @@ class HighSpeedCamera2Manager(private val context: Context) {
         if (viewWidth <= 0 || viewHeight <= 0) return
 
         val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            context.display
+            runCatching { textureView.display }.getOrNull()
+                ?: runCatching { context.display }.getOrNull()
+                ?: @Suppress("DEPRECATION")
+                (context.getSystemService(Context.WINDOW_SERVICE) as? android.view.WindowManager)?.defaultDisplay
         } else {
             @Suppress("DEPRECATION")
             (context.getSystemService(Context.WINDOW_SERVICE) as? android.view.WindowManager)?.defaultDisplay

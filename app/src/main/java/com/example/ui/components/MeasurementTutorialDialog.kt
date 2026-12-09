@@ -21,12 +21,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
@@ -38,6 +36,24 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.ui.i18n.tr
+import com.example.ui.theme.PrecisionAmber
+import com.example.ui.theme.PrecisionAmberBright
+import com.example.ui.theme.PrecisionElectricBlue
+import com.example.ui.theme.PrecisionEmerald
+import com.example.ui.theme.PrecisionEmeraldDarkGlass
+import com.example.ui.theme.PrecisionRoyalBlue
+import com.example.ui.theme.PrecisionSkyCyan
+import com.example.ui.theme.PrecisionViolet
+import com.example.ui.theme.Slate200
+import com.example.ui.theme.Slate300
+import com.example.ui.theme.Slate400
+import com.example.ui.theme.Slate600
+import com.example.ui.theme.Slate700
+import com.example.ui.theme.Slate800
+import com.example.ui.theme.Slate900
+import com.example.ui.theme.Slate980
+import com.example.ui.theme.TutorialDarkGlass
+import com.example.ui.theme.md_theme_dark_tertiary
 import kotlin.math.*
 
 /**
@@ -61,8 +77,8 @@ fun MeasurementTutorialDialog(
     ) {
         Surface(
             shape = RoundedCornerShape(28.dp),
-            color = Color(0xF00F172A), // Dark Glassmorphism 94% opacity
-            border = BorderStroke(1.2.dp, Color(0xFF334155)),
+            color = TutorialDarkGlass, // Dark Glassmorphism 94% opacity
+            border = BorderStroke(1.2.dp, Slate700),
             shadowElevation = 0.dp,
             modifier = modifier
                 .fillMaxWidth(0.92f)
@@ -88,15 +104,15 @@ fun MeasurementTutorialDialog(
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = Color(0xFFF59E0B).copy(alpha = 0.18f),
-                            border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.40f)),
+                            color = PrecisionAmber.copy(alpha = 0.18f),
+                            border = BorderStroke(1.dp, PrecisionAmber.copy(alpha = 0.40f)),
                             modifier = Modifier.size(36.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     AppIcons.Lightbulb,
                                     contentDescription = null,
-                                    tint = Color(0xFFF59E0B),
+                                    tint = PrecisionAmber,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -111,7 +127,7 @@ fun MeasurementTutorialDialog(
                             Text(
                                 text = tr("tut_badge"),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFF94A3B8)
+                                color = Slate400
                             )
                         }
                     }
@@ -126,7 +142,7 @@ fun MeasurementTutorialDialog(
                         Icon(
                             Icons.Rounded.Close,
                             contentDescription = tr("common_close"),
-                            tint = Color(0xFFCBD5E1),
+                            tint = Slate300,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -140,8 +156,8 @@ fun MeasurementTutorialDialog(
                         .fillMaxWidth()
                         .height(200.dp)
                         .clip(RoundedCornerShape(20.dp))
-                        .background(Color(0xFF030712))
-                        .border(1.dp, Color(0xFF1E293B), RoundedCornerShape(20.dp))
+                        .background(Slate980)
+                        .border(1.dp, Slate800, RoundedCornerShape(20.dp))
                 ) {
                     AnimatedContent(
                         targetState = currentStep,
@@ -171,17 +187,17 @@ fun MeasurementTutorialDialog(
                     0 -> Triple(
                         tr("tut_step1_title"),
                         tr("tut_step1_desc"),
-                        Color(0xFFA855F7)
+                        PrecisionViolet
                     )
                     1 -> Triple(
                         tr("tut_step2_title"),
                         tr("tut_step2_desc"),
-                        Color(0xFF06B6D4)
+                        PrecisionSkyCyan
                     )
                     else -> Triple(
                         tr("tut_step3_title"),
                         tr("tut_step3_desc"),
-                        Color(0xFF10B981)
+                        PrecisionEmerald
                     )
                 }
 
@@ -200,7 +216,7 @@ fun MeasurementTutorialDialog(
                     Text(
                         text = stepData.second,
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFE2E8F0),
+                        color = Slate200,
                         textAlign = TextAlign.Center,
                         lineHeight = 19.sp
                     )
@@ -225,7 +241,7 @@ fun MeasurementTutorialDialog(
                                 .height(6.dp)
                                 .width(widthAnim)
                                 .clip(CircleShape)
-                                .background(if (isSelected) stepData.third else Color(0xFF334155))
+                                .background(if (isSelected) stepData.third else Slate700)
                                 .clickable { currentStep = i }
                         )
                     }
@@ -243,10 +259,10 @@ fun MeasurementTutorialDialog(
                         OutlinedButton(
                             onClick = { currentStep-- },
                             shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, Color(0xFF475569)),
+                            border = BorderStroke(1.dp, Slate600),
                             modifier = Modifier.weight(1f).height(46.dp)
                         ) {
-                            Text(tr("prev_step"), color = Color(0xFFCBD5E1), fontWeight = FontWeight.SemiBold)
+                            Text(tr("prev_step"), color = Slate300, fontWeight = FontWeight.SemiBold)
                         }
                     }
 
@@ -321,7 +337,7 @@ private fun TutorialStep1PlaneScanAnimation() {
         for (i in 0..gridLines) {
             val startX = w * (i.toFloat() / gridLines)
             drawLine(
-                color = Color(0xFF1E293B),
+                color = Slate800,
                 start = Offset(startX, h),
                 end = vp,
                 strokeWidth = 1.2f
@@ -330,7 +346,7 @@ private fun TutorialStep1PlaneScanAnimation() {
         for (j in 1..4) {
             val y = horizonY + (h - horizonY) * (j.toFloat() / 4f).pow(1.6f)
             drawLine(
-                color = Color(0xFF1E293B),
+                color = Slate800,
                 start = Offset(0f, y),
                 end = Offset(w, y),
                 strokeWidth = 1.2f
@@ -350,7 +366,7 @@ private fun TutorialStep1PlaneScanAnimation() {
         drawPath(
             path = planePath,
             brush = Brush.verticalGradient(
-                colors = listOf(Color(0x33A855F7), Color(0x6606B6D4)),
+                colors = listOf(PrecisionViolet.copy(alpha = 0.20f), PrecisionSkyCyan.copy(alpha = 0.40f)),
                 startY = planeY1,
                 endY = planeY2
             ),
@@ -358,7 +374,7 @@ private fun TutorialStep1PlaneScanAnimation() {
         )
         drawPath(
             path = planePath,
-            color = Color(0xFF38BDF8),
+            color = PrecisionElectricBlue,
             style = Stroke(
                 width = 1.8f,
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), radarPhase * 20f)
@@ -377,7 +393,7 @@ private fun TutorialStep1PlaneScanAnimation() {
             val pPhase = ((radarPhase + idx * 0.2f) % 1f)
             val pAlpha = (1f - pPhase).coerceIn(0f, 1f)
             drawCircle(
-                color = Color(0xFF38BDF8).copy(alpha = pAlpha),
+                color = PrecisionElectricBlue.copy(alpha = pAlpha),
                 radius = 3.5f + pPhase * 4f,
                 center = pt
             )
@@ -410,7 +426,7 @@ private fun TutorialStep1PlaneScanAnimation() {
         drawPath(
             path = conePath,
             brush = Brush.verticalGradient(
-                colors = listOf(Color(0x5506B6D4), Color(0x0506B6D4)),
+                colors = listOf(PrecisionSkyCyan.copy(alpha = 0.33f), PrecisionSkyCyan.copy(alpha = 0.02f)),
                 startY = phoneCenterY,
                 endY = h * 0.88f
             )
@@ -418,14 +434,14 @@ private fun TutorialStep1PlaneScanAnimation() {
 
         // Draw phone frame
         drawRoundRect(
-            color = Color(0xFF334155),
+            color = Slate700,
             topLeft = phoneRect.topLeft,
             size = phoneRect.size,
             cornerRadius = androidx.compose.ui.geometry.CornerRadius(10f, 10f),
             style = Fill
         )
         drawRoundRect(
-            color = Color(0xFF0F172A),
+            color = Slate900,
             topLeft = Offset(phoneRect.left + 3f, phoneRect.top + 3f),
             size = Size(phoneW - 6f, phoneH - 6f),
             cornerRadius = androidx.compose.ui.geometry.CornerRadius(8f, 8f),
@@ -433,7 +449,7 @@ private fun TutorialStep1PlaneScanAnimation() {
         )
         // Camera lens dot
         drawCircle(
-            color = Color(0xFF06B6D4),
+            color = PrecisionSkyCyan,
             radius = 3f,
             center = Offset(phoneCenterX, phoneCenterY - phoneH / 2 + 10f)
         )
@@ -478,7 +494,7 @@ private fun TutorialStep2LineMeasureAnimation() {
 
         // 1. Measuring Line (Cyan glowing line with animated dashes)
         drawLine(
-            color = Color(0xFF06B6D4),
+            color = PrecisionSkyCyan,
             start = pA,
             end = currentEnd,
             strokeWidth = 4f,
@@ -496,12 +512,12 @@ private fun TutorialStep2LineMeasureAnimation() {
 
         // 2. Point A (Anchor with pulse)
         drawCircle(
-            color = Color(0x443B82F6),
+            color = PrecisionRoyalBlue.copy(alpha = 0.27f),
             radius = 18f,
             center = pA
         )
         drawCircle(
-            color = Color(0xFF3B82F6),
+            color = PrecisionRoyalBlue,
             radius = 8f,
             center = pA
         )
@@ -514,12 +530,12 @@ private fun TutorialStep2LineMeasureAnimation() {
         // 3. Current Live Crosshair Reticle at currentEnd
         val reticleRadius = 22f
         drawCircle(
-            color = Color(0x3306B6D4),
+            color = PrecisionSkyCyan.copy(alpha = 0.20f),
             radius = reticleRadius,
             center = currentEnd
         )
         drawCircle(
-            color = Color(0xFF06B6D4),
+            color = PrecisionSkyCyan,
             radius = reticleRadius,
             center = currentEnd,
             style = Stroke(width = 2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f))
@@ -531,12 +547,12 @@ private fun TutorialStep2LineMeasureAnimation() {
 
         // 4. Point B target indicator ring
         drawCircle(
-            color = Color(0x22F59E0B),
+            color = PrecisionAmber.copy(alpha = 0.13f),
             radius = 12f,
             center = pBTarget
         )
         drawCircle(
-            color = Color(0xFFF59E0B).copy(alpha = if (progress >= 0.95f) 1f else 0.4f),
+            color = PrecisionAmber.copy(alpha = if (progress >= 0.95f) 1f else 0.4f),
             radius = 6f,
             center = pBTarget,
             style = Stroke(width = 2f)
@@ -548,14 +564,14 @@ private fun TutorialStep2LineMeasureAnimation() {
         val badgeW = 76f
         val badgeH = 26f
         drawRoundRect(
-            color = Color(0xEE0F172A),
+            color = Slate900.copy(alpha = 0.93f),
             topLeft = Offset(midX - badgeW / 2, midY - badgeH / 2),
             size = Size(badgeW, badgeH),
             cornerRadius = androidx.compose.ui.geometry.CornerRadius(8f, 8f),
             style = Fill
         )
         drawRoundRect(
-            color = Color(0xFF06B6D4),
+            color = PrecisionSkyCyan,
             topLeft = Offset(midX - badgeW / 2, midY - badgeH / 2),
             size = Size(badgeW, badgeH),
             cornerRadius = androidx.compose.ui.geometry.CornerRadius(8f, 8f),
@@ -572,7 +588,7 @@ private fun TutorialStep2LineMeasureAnimation() {
         val distText = String.format(java.util.Locale.US, "%.2f m", distM)
         Text(
             text = distText,
-            color = Color(0xFF38BDF8),
+            color = PrecisionElectricBlue,
             fontSize = 12.sp,
             fontWeight = FontWeight.ExtraBold,
             fontFamily = FontFamily.Monospace,
@@ -626,21 +642,21 @@ private fun TutorialStep3MagneticSnapAnimation() {
         drawPath(
             path = polyPath,
             brush = Brush.radialGradient(
-                colors = listOf(Color(0xFF10B981).copy(alpha = fillAlpha), Color(0xFF06B6D4).copy(alpha = fillAlpha * 0.4f)),
+                colors = listOf(PrecisionEmerald.copy(alpha = fillAlpha), PrecisionSkyCyan.copy(alpha = fillAlpha * 0.4f)),
                 center = Offset(w * 0.5f, h * 0.5f),
                 radius = w * 0.4f
             )
         )
 
         // Draw polygon perimeter edges
-        drawLine(Color(0xFF10B981), p1, p2, strokeWidth = 3f, cap = StrokeCap.Round)
-        drawLine(Color(0xFF10B981), p2, p3, strokeWidth = 3f, cap = StrokeCap.Round)
-        drawLine(Color(0xFF10B981), p3, cursorRaw, strokeWidth = 3f, cap = StrokeCap.Round)
+        drawLine(PrecisionEmerald, p1, p2, strokeWidth = 3f, cap = StrokeCap.Round)
+        drawLine(PrecisionEmerald, p2, p3, strokeWidth = 3f, cap = StrokeCap.Round)
+        drawLine(PrecisionEmerald, p3, cursorRaw, strokeWidth = 3f, cap = StrokeCap.Round)
         if (isSnapped) {
-            drawLine(Color(0xFF10B981), cursorRaw, p1, strokeWidth = 3f, cap = StrokeCap.Round)
+            drawLine(PrecisionEmerald, cursorRaw, p1, strokeWidth = 3f, cap = StrokeCap.Round)
         } else {
             drawLine(
-                Color(0xFF06B6D4).copy(alpha = 0.6f),
+                PrecisionSkyCyan.copy(alpha = 0.6f),
                 cursorRaw,
                 p1,
                 strokeWidth = 2f,
@@ -651,20 +667,20 @@ private fun TutorialStep3MagneticSnapAnimation() {
 
         // Existing vertices
         listOf(p2, p3).forEach { pt ->
-            drawCircle(Color(0xFF10B981), radius = 6f, center = pt)
+            drawCircle(PrecisionEmerald, radius = 6f, center = pt)
             drawCircle(Color.White, radius = 3f, center = pt)
         }
 
         // Snap Target Aura at p1
         val auraPulse = ((snapPhase * 3) % 1f)
         drawCircle(
-            color = Color(0xFF38BDF8).copy(alpha = (1f - auraPulse) * 0.5f),
+            color = PrecisionElectricBlue.copy(alpha = (1f - auraPulse) * 0.5f),
             radius = 16f + auraPulse * 18f,
             center = p1,
             style = Stroke(width = 2f)
         )
         drawCircle(
-            color = Color(0xFF38BDF8),
+            color = PrecisionElectricBlue,
             radius = 8f,
             center = p1
         )
@@ -677,7 +693,7 @@ private fun TutorialStep3MagneticSnapAnimation() {
         // Magnetic Attraction Ripple if nearing p1
         if (isSnapped) {
             drawCircle(
-                color = Color(0xFFFBBF24),
+                color = PrecisionAmberBright,
                 radius = 24f,
                 center = p1,
                 style = Stroke(width = 2.5f)
@@ -693,8 +709,8 @@ private fun TutorialStep3MagneticSnapAnimation() {
         if (snapPhase > 0.65f) {
             Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = Color(0xF0064E3B), // Emerald Dark Glass
-                border = BorderStroke(1.dp, Color(0xFF10B981)),
+                color = PrecisionEmeraldDarkGlass,
+                border = BorderStroke(1.dp, PrecisionEmerald),
                 shadowElevation = 0.dp
             ) {
                 Row(
@@ -705,7 +721,7 @@ private fun TutorialStep3MagneticSnapAnimation() {
                     Icon(
                         Icons.Rounded.CheckCircle,
                         contentDescription = null,
-                        tint = Color(0xFF34D399),
+                        tint = md_theme_dark_tertiary,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(

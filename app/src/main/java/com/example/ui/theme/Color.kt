@@ -9,16 +9,48 @@ val Slate800 = Color(0xFF1E293B)
 val Slate700 = Color(0xFF334155)
 val Slate600 = Color(0xFF475569)
 val Slate400 = Color(0xFF94A3B8)
+val Slate300 = Color(0xFFCBD5E1)
 val Slate200 = Color(0xFFE2E8F0)
 val Slate100 = Color(0xFFF1F5F9)
 val Slate50  = Color(0xFFF8FAFC)
+val Slate980 = Color(0xFF030712)
 
-// Dynamic Precision Accents (Cyan / Indigo / Emerald / Rose - No Yellow)
+// Dynamic Precision Accents (Cyan / Indigo / Emerald / Rose / Amber)
 val PrecisionCyan = Color(0xFF00E5FF)       // Vivid Laser Cyan
 val PrecisionElectricBlue = Color(0xFF38BDF8) // Modern Sky 400
-val PrecisionIndigo = Color(0xFF818CF8)     // Modern Indigo 400
-val PrecisionEmerald = Color(0xFF10B981)    // Success / Target Lock
-val PrecisionRose = Color(0xFFF43F5E)       // Warning / Cancel
+val PrecisionSkyCyan = Color(0xFF06B6D4)      // Cyan 500
+val PrecisionPixelBlue = Color(0xFF4C8DF6)    // Google Pixel Blue
+val PrecisionRoyalBlue = Color(0xFF3B82F6)    // Blue 500
+val PrecisionIndigo = Color(0xFF818CF8)       // Modern Indigo 400
+val PrecisionViolet = Color(0xFFA855F7)       // Violet 500
+val PrecisionEmerald = Color(0xFF10B981)      // Success / Target Lock
+val PrecisionLime = Color(0xFF22C55E)         // Neon Lime Primary
+val PrecisionBrightLime = Color(0xFFA3E635)   // Neon Lime Accent
+val PrecisionAmber = Color(0xFFF59E0B)        // Warning / Gold Accent
+val PrecisionGoldLight = Color(0xFFFDE047)    // Yellow 300 Accent
+val PrecisionAmberBright = Color(0xFFFBBF24)  // Amber 400
+val PrecisionRose = Color(0xFFF43F5E)         // Warning / Coral Rose
+val PrecisionCoralLight = Color(0xFFFB7185)   // Rose 400
+val PrecisionEmeraldDarkGlass = Color(0xF0064E3B)
+
+// Theme Preview Card Tokens
+val PreviewDarkBg = Color(0xFF101727)
+val PreviewLightBg = Color(0xFFF3F6FC)
+val FrostedDarkTint = Color(0xCC0F172A)
+val TutorialDarkGlass = Color(0xF00F172A)
+
+// Specialty Ruler Preset Palettes
+val RulerNeonPrimary = Color(0xFF22D3EE)
+val RulerNeonSurface = Color(0xFF091522)
+val RulerNeonBg = Color(0xFF030712)
+val RulerNeonOnSurface = Color(0xFFCFFAFE)
+val RulerNeonOutline = Color(0xFF155E75)
+
+val RulerContrastPrimary = Color(0xFFFACC15)
+val RulerContrastSurface = Color(0xFF18181B)
+val RulerContrastBg = Color(0xFF09090B)
+val RulerContrastOnSurface = Color(0xFFFEF08A)
+val RulerContrastOutline = Color(0xFF52525B)
 
 // Material 3 Dark Scheme Mapping (Dynamic Cyan/Blue/Emerald - Zero Yellow)
 val md_theme_dark_primary = Color(0xFF38BDF8)

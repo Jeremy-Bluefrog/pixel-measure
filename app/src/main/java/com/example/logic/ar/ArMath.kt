@@ -1913,5 +1913,116 @@ object ArMath {
         outBestXY[1] = (bestPy + offY).coerceIn(1f, (height - 2).toFloat())
         return bestMag
     }
-}
 
+    /**
+     * Extracts normalized camera optical forward ray `[camX, camY, camZ, fwdX, fwdY, fwdZ]` in world coordinates
+     * from an orthonormal 4x4 column-major ARCore/Vulkan [viewMatrix].
+     */
+    fun extractCameraOriginAndForwardRay(viewMatrix: FloatArray, outRay6: DoubleArray): Boolean {
+        if (outRay6.size < 6 || !isMatrixValid(viewMatrix)) return false
+        val tx = viewMatrix[12].toDouble()
+        val ty = viewMatrix[13].toDouble()
+        val tz = viewMatrix[14].toDouble()
+        outRay6[0] = -(viewMatrix[0] * tx + viewMatrix[1] * ty + viewMatrix[2] * tz)
+        outRay6[1] = -(viewMatrix[4] * tx + viewMatrix[5] * ty + viewMatrix[6] * tz)
+        outRay6[2] = -(viewMatrix[8] * tx + viewMatrix[9] * ty + viewMatrix[10] * tz)
+
+        val fx = -viewMatrix[2].toDouble()
+        val fy = -viewMatrix[6].toDouble()
+        val fz = -viewMatrix[10].toDouble()
+        val fLen = sqrt(fx * fx + fy * fy + fz * fz)
+        if (!fLen.isFinite() || fLen < 1e-6) return false
+        outRay6[3] = fx / fLen
+        outRay6[4] = fy / fLen
+        outRay6[5] = fz / fLen
+        return true
+    }
+
+    /**
+     * Evaluates proximity of the camera optical ray (and optional surface hit point) to the infinite
+     * vertical ground plumb line passing through `(anchorX, *, anchorZ)`.
+     *
+     * Writes `[snappedX, snappedY, snappedZ, minHorizDistMeters, rayT]` into [outResult5] (size >= 5).
+     * Returns `true` when snapping should engage or remain active (with hysteresis).
+     */
+    fun evaluateVerticalPlumbSnap(
+        rayOriginX: Double,
+        rayOriginY: Double,
+        rayOriginZ: Double,
+        rayDirX: Double,
+        rayDirY: Double,
+        rayDirZ: Double,
+        anchorX: Double,
+        anchorY: Double,
+        anchorZ: Double,
+        isCurrentlySnapped: Boolean,
+        outResult5: DoubleArray,
+        surfacePointX: Double = Double.NaN,
+        surfacePointY: Double = Double.NaN,
+        surfacePointZ: Double = Double.NaN
+    ): Boolean {
+        if (outResult5.size < 5) return false
+        if (!rayOriginX.isFinite() || !rayOriginY.isFinite() || !rayOriginZ.isFinite()) return false
+        val rLen = sqrt(rayDirX * rayDirX + rayDirY * rayDirY + rayDirZ * rayDirZ)
+        if (!rLen.isFinite() || rLen < 1e-6) return false
+        val rdx = rayDirX / rLen
+        val rdy = rayDirY / rLen
+        val rdz = rayDirZ / rLen
+
+        val dXzSq = rdx * rdx + rdz * rdz
+        val relX = anchorX - rayOriginX
+        val relZ = anchorZ - rayOriginZ
+        val camDistXz = sqrt(relX * relX + relZ * relZ)
+
+        val rayT: Double
+        val targetY: Double
+        val perpDist: Double
+        if (dXzSq > 1e-6) {
+            rayT = (relX * rdx + relZ * rdz) / dXzSq
+            if (!rayT.isFinite() || rayT < 0.15 || rayT > 20.0) return false
+            val closestX = rayOriginX + rayT * rdx
+            val closestZ = rayOriginZ + rayT * rdz
+            targetY = rayOriginY + rayT * rdy
+            val dx = closestX - anchorX
+            val dz = closestZ - anchorZ
+            perpDist = sqrt(dx * dx + dz * dz)
+        } else {
+            if (camDistXz > 0.30) return false
+            rayT = abs(anchorY - rayOriginY).coerceIn(0.25, 10.0)
+            targetY = if (rdy >= 0.0) anchorY + 0.5 else anchorY - 0.5
+            perpDist = camDistXz
+        }
+
+        val baseEnterRadius = (max(camDistXz, rayT) * 0.075).coerceIn(0.06, 0.24)
+        val effectiveRadius = if (isCurrentlySnapped) baseEnterRadius * 1.45 else baseEnterRadius
+
+        val surfaceXzDist = if (surfacePointX.isFinite() && surfacePointZ.isFinite()) {
+            val sx = surfacePointX - anchorX
+            val sz = surfacePointZ - anchorZ
+            sqrt(sx * sx + sz * sz)
+        } else Double.POSITIVE_INFINITY
+
+        if (perpDist > effectiveRadius && surfaceXzDist > effectiveRadius) {
+            return false
+        }
+
+        val resolvedY = if (surfaceXzDist <= effectiveRadius && surfacePointY.isFinite()) {
+            surfacePointY
+        } else {
+            targetY
+        }
+
+        if (!resolvedY.isFinite()) return false
+        // Avoid locking prematurely while resting on the same floor spot right at anchor P1
+        if (abs(resolvedY - anchorY) < 0.03 && surfacePointX.isFinite()) {
+            return false
+        }
+
+        outResult5[0] = anchorX
+        outResult5[1] = resolvedY
+        outResult5[2] = anchorZ
+        outResult5[3] = min(perpDist, surfaceXzDist)
+        outResult5[4] = rayT
+        return true
+    }
+}

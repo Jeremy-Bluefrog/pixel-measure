@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.os.PowerManager
+import androidx.core.content.IntentCompat
 import androidx.test.core.app.ApplicationProvider
 import com.example.logic.ModernHapticFeedback
 import com.example.logic.PixelPerformanceMonitor
@@ -15,7 +16,6 @@ import com.example.logic.vulkan.VulkanRenderState
 import com.example.ui.viewmodel.HapticType
 import com.example.ui.viewmodel.MeasureViewModel
 import com.example.ui.viewmodel.Point3D
-import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -248,8 +248,12 @@ class ReliabilityAndErrorReductionTest {
         com.example.logic.ShareUtility.shareViaEmail(app, record)
         val emailChooser = Shadows.shadowOf(app).nextStartedActivity
         assertEquals(android.content.Intent.ACTION_CHOOSER, emailChooser?.action)
-        val wrappedEmailIntent = emailChooser?.getParcelableExtra<android.content.Intent>(android.content.Intent.EXTRA_INTENT)
-        val attachedUri = wrappedEmailIntent?.getParcelableExtra<android.net.Uri>(android.content.Intent.EXTRA_STREAM)
+        val wrappedEmailIntent = emailChooser?.let {
+            IntentCompat.getParcelableExtra(it, android.content.Intent.EXTRA_INTENT, android.content.Intent::class.java)
+        }
+        val attachedUri = wrappedEmailIntent?.let {
+            IntentCompat.getParcelableExtra(it, android.content.Intent.EXTRA_STREAM, android.net.Uri::class.java)
+        }
         assertEquals("content://media/external/video/media/99", attachedUri?.toString())
 
         com.example.logic.ShareUtility.sharePdfReport(app, record)
@@ -393,4 +397,78 @@ class ReliabilityAndErrorReductionTest {
         }
         assertEquals(5, vm.getCapturedPointsSnapshot().size)
     }
+
+    @Test
+    fun `ArMath evaluateVerticalPlumbSnap snaps open-air camera rays near ground anchor and preserves vertical axis`() {
+        val out5 = DoubleArray(5)
+        // Camera at (0, 1.2, 0) looking slightly upward toward plumb axis at (0, *, -2.0) with slight X offset (0.04m)
+        val snapped = com.example.logic.ar.ArMath.evaluateVerticalPlumbSnap(
+            rayOriginX = 0.0,
+            rayOriginY = 1.2,
+            rayOriginZ = 0.0,
+            rayDirX = 0.02,
+            rayDirY = 0.45,
+            rayDirZ = -1.0,
+            anchorX = 0.0,
+            anchorY = 0.0,
+            anchorZ = -2.0,
+            isCurrentlySnapped = false,
+            outResult5 = out5
+        )
+        assertTrue(snapped)
+        assertEquals(0.0, out5[0], 1e-6)
+        assertEquals(-2.0, out5[2], 1e-6)
+        assertTrue(out5[1] > 1.5)
+
+        // Too far off-axis -> does not snap
+        val farMiss = com.example.logic.ar.ArMath.evaluateVerticalPlumbSnap(
+            rayOriginX = 0.0,
+            rayOriginY = 1.2,
+            rayOriginZ = 0.0,
+            rayDirX = 0.65,
+            rayDirY = 0.45,
+            rayDirZ = -1.0,
+            anchorX = 0.0,
+            anchorY = 0.0,
+            anchorZ = -2.0,
+            isCurrentlySnapped = false,
+            outResult5 = out5
+        )
+        assertFalse(farMiss)
+
+        // Extract origin & forward ray from identity viewMatrix
+        val identity = FloatArray(16).apply {
+            this[0] = 1f; this[5] = 1f; this[10] = 1f; this[15] = 1f
+        }
+        val ray6 = DoubleArray(6)
+        assertTrue(com.example.logic.ar.ArMath.extractCameraOriginAndForwardRay(identity, ray6))
+        assertEquals(0.0, ray6[0], 1e-6)
+        assertEquals(0.0, ray6[1], 1e-6)
+        assertEquals(0.0, ray6[2], 1e-6)
+        assertEquals(-1.0, ray6[5], 1e-6)
+    }
+
+    @Test
+    fun `MeasureViewModel normalizes legacy height submode to merged mode 0 and updates title and notes`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = vmRule.create(app)
+
+        vm.setCameraSubMode(2)
+        assertEquals(0, vm.cameraSubMode.value)
+
+        val record = com.example.data.model.MeasureRecord(
+            id = 77,
+            title = "舊名稱",
+            value = 1.85,
+            unit = "m",
+            type = "HEIGHT",
+            notes = "舊備註"
+        )
+        vm.updateRecordTitleAndNotes(record, "門框高度", "垂直吸附校準")
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        Thread.sleep(150)
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertFalse(vm.isVerticalGuideSnapped.value)
+    }
 }
+

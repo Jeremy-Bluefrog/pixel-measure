@@ -114,11 +114,12 @@ class PixelPerformanceMonitor(context: Context) {
     }
 
     private val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-    val isSustainedPerformanceSupported: Boolean by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        runCatching {
+    @Volatile
+    private var sustainedPerformanceSupportedCache: Boolean? = null
+    val isSustainedPerformanceSupported: Boolean
+        get() = sustainedPerformanceSupportedCache ?: runCatching {
             powerManager?.isSustainedPerformanceModeSupported == true
-        }.getOrDefault(false)
-    }
+        }.getOrDefault(false).also { sustainedPerformanceSupportedCache = it }
     val isPixelDevice: Boolean = isGooglePixelDevice()
 
     @Volatile
@@ -216,6 +217,11 @@ class PixelPerformanceMonitor(context: Context) {
 
             executor.execute {
                 if (!isRegistered) return@execute
+                if (sustainedPerformanceSupportedCache == null) {
+                    sustainedPerformanceSupportedCache = runCatching {
+                        pm.isSustainedPerformanceModeSupported
+                    }.getOrDefault(false)
+                }
                 try {
                     lastThermalStatus = pm.currentThermalStatus
                 } catch (_: Throwable) {
@@ -289,6 +295,37 @@ class PixelPerformanceMonitor(context: Context) {
             window.setSustainedPerformanceMode(enabled)
         } catch (t: Throwable) {
             Log.w(TAG, "setSustainedPerformanceMode($enabled) skipped: ${t.message}")
+        }
+    }
+
+    /**
+     * Resolves sustained performance support off Main Thread if not yet cached, then applies on the window.
+     */
+    fun applySustainedPerformanceModeAsync(window: Window?, enabled: Boolean) {
+        if (window == null) return
+        val cached = sustainedPerformanceSupportedCache
+        if (cached != null) {
+            if (cached) applySustainedPerformanceMode(window, enabled)
+            return
+        }
+        val executor = synchronized(monitorLock) {
+            pollExecutor?.takeIf { !it.isShutdown }
+                ?: Executors.newSingleThreadScheduledExecutor { r ->
+                    Thread(r, "PixelThermalMonitor").apply { isDaemon = true }
+                }.also { pollExecutor = it }
+        }
+        val windowRef = java.lang.ref.WeakReference(window)
+        executor.execute {
+            val supported = runCatching {
+                powerManager?.isSustainedPerformanceModeSupported == true
+            }.getOrDefault(false)
+            sustainedPerformanceSupportedCache = supported
+            if (supported) {
+                val w = windowRef.get() ?: return@execute
+                w.decorView.post {
+                    applySustainedPerformanceMode(w, enabled)
+                }
+            }
         }
     }
 }

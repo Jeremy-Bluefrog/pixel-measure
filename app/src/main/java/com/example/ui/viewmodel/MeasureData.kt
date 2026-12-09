@@ -1,8 +1,60 @@
 package com.example.ui.viewmodel
 
+import com.example.logic.ar.Plane3D
 import com.google.ar.core.Anchor
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
+
+enum class HapticType {
+    SNAP,   // Crisp light tick for magnetic snapping / 0° alignment
+    CLICK,  // Standard click for UI controls
+    HEAVY,  // Heavy click for point addition & shutter
+    DOUBLE  // Double pulse for save success
+}
+
+enum class CalibrationStep {
+    INACTIVE,
+    SELECT_REFERENCE,
+    AIM_POINT_1,
+    AIM_POINT_2,
+    REVIEW_RESULT
+}
+
+enum class CalibrationReferencePreset(
+    val lengthMeters: Double,
+    val titleKey: String
+) {
+    ID_CARD(0.0856, "calib_preset_card"),
+    A4_SHORT(0.210, "calib_preset_a4_short"),
+    A4_LONG(0.297, "calib_preset_a4_long"),
+    CUSTOM(0.200, "calib_preset_custom")
+}
+
+data class GuidedCalibrationState(
+    val step: CalibrationStep = CalibrationStep.INACTIVE,
+    val selectedPreset: CalibrationReferencePreset = CalibrationReferencePreset.ID_CARD,
+    val customLengthText: String = "20.0",
+    val customUnit: String = "cm",
+    val referenceMeters: Double = 0.0856,
+    val rawMeasuredMeters: Double? = null,
+    val proposedFactor: Float = 1.0f,
+    val clampedFactor: Float = 1.0f,
+    val isOutOfRecommendedRange: Boolean = false,
+    val errorPercent: Double = 0.0
+) {
+    val isActive: Boolean get() = step != CalibrationStep.INACTIVE
+}
+
+data class AiAreaVertexUiState(
+    val isProcessing: Boolean = false,
+    val vertexCount: Int = 0,
+    val wasSelfIntersectionRepaired: Boolean = false,
+    val postProjectionResidualMm: Double = 0.0,
+    val selectedVertexIndex: Int = -1,
+    val fittedPlane: Plane3D? = null,
+    val statusMessage: String? = null,
+    val errorMessage: String? = null
+)
 
 /**
  * Modern 3D Point model representing spatial coordinates in meters with optional AR anchor.

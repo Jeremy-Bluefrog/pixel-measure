@@ -1,8 +1,8 @@
 package com.example.logic.translations
 
 internal object TranslationDataMajor1 {
-    val entries: Map<String, Map<String, String>> = mapOf(
-        "ja" to mapOf(
+    private val jaMap: Map<String, String> by lazy {
+        mapOf(
             "system_lang_title" to "システムアプリ言語設定",
             "system_lang_desc" to "Android のシステム設定からこのアプリの言語を直接切り替えられます（Android 13+ 対応）。設定は双方向に即時同期されます。",
             "system_lang_btn" to "システム設定を開く",
@@ -565,9 +565,11 @@ internal object TranslationDataMajor1 {
             "vm_toast_auto_saved_fmt" to "履歴に自動保存しました: %s",
             "vm_toast_saved_fmt" to "保存しました: %s",
             "vm_toast_notes_updated" to "メモを更新しました"
-        ),
+        )
+    }
 
-        "ko" to mapOf(
+    private val koMap: Map<String, String> by lazy {
+        mapOf(
             "system_lang_title" to "시스템 앱 언어 설정",
             "system_lang_desc" to "Android 시스템 설정에서 앱 언어를 직접 변경할 수 있습니다(Android 13+ 지원). 설정은 실시간으로 양방향 동기화됩니다.",
             "system_lang_btn" to "시스템 설정 열기",
@@ -755,9 +757,11 @@ internal object TranslationDataMajor1 {
             "set_row_about_title" to "Measure 정보 및 피드백",
             "set_row_reset_title" to "기본 설정 복원",
             "set_row_clear_title" to "모든 측정 기록 삭제"
-        ),
+        )
+    }
 
-        "vi" to mapOf(
+    private val viMap: Map<String, String> by lazy {
+        mapOf(
             "app_title" to "Đo lường Camera AR",
             "nav_camera" to "Đo AR",
             "nav_ruler" to "Thước màn hình",
@@ -805,9 +809,11 @@ internal object TranslationDataMajor1 {
             "wel_btn_start_ar" to "Bắt đầu đo AR",
             "common_close" to "Đóng",
             "common_done" to "Xong"
-        ),
+        )
+    }
 
-        "th" to mapOf(
+    private val thMap: Map<String, String> by lazy {
+        mapOf(
             "app_title" to "กล้องวัดระยะ AR",
             "nav_camera" to "วัดระยะ AR",
             "nav_ruler" to "ไม้บรรทัดหน้าจอ",
@@ -849,9 +855,11 @@ internal object TranslationDataMajor1 {
             "wel_btn_start_ar" to "เริ่มวัด AR",
             "common_close" to "ปิด",
             "common_done" to "เสร็จสิ้น"
-        ),
+        )
+    }
 
-        "id" to mapOf(
+    private val idMap: Map<String, String> by lazy {
+        mapOf(
             "app_title" to "Kamera Pengukur AR",
             "nav_camera" to "Ukur AR",
             "nav_ruler" to "Penggaris Layar",
@@ -893,9 +901,11 @@ internal object TranslationDataMajor1 {
             "wel_btn_start_ar" to "Mulai Ukur AR",
             "common_close" to "Tutup",
             "common_done" to "Selesai"
-        ),
+        )
+    }
 
-        "hi" to mapOf(
+    private val hiMap: Map<String, String> by lazy {
+        mapOf(
             "app_title" to "कैमरा AR मापक",
             "nav_camera" to "AR माप",
             "nav_ruler" to "स्क्रीन स्केल",
@@ -936,9 +946,11 @@ internal object TranslationDataMajor1 {
             "wel_btn_start_ar" to "AR माप शुरू करें",
             "common_close" to "बंद करें",
             "common_done" to "पूर्ण"
-        ),
+        )
+    }
 
-        "ar" to mapOf(
+    private val arMap: Map<String, String> by lazy {
+        mapOf(
             "app_title" to "قياس الكاميرا AR",
             "nav_camera" to "قياس AR",
             "nav_ruler" to "مسطرة الشاشة",
@@ -979,9 +991,11 @@ internal object TranslationDataMajor1 {
             "wel_btn_start_ar" to "بدء قياس AR",
             "common_close" to "إغلاق",
             "common_done" to "تم"
-        ),
+        )
+    }
 
-        "ru" to mapOf(
+    private val ruMap: Map<String, String> by lazy {
+        mapOf(
             "app_title" to "Камера AR Измерение",
             "nav_camera" to "AR Измерение",
             "nav_ruler" to "Линейка",
@@ -1029,5 +1043,30 @@ internal object TranslationDataMajor1 {
             "common_close" to "Закрыть",
             "common_done" to "Готово"
         )
-    )
+    }
+
+    fun getLanguageMap(code: String): Map<String, String>? = when (code) {
+        "ja" -> jaMap
+        "ko" -> koMap
+        "vi" -> viMap
+        "th" -> thMap
+        "id" -> idMap
+        "hi" -> hiMap
+        "ar" -> arMap
+        "ru" -> ruMap
+        else -> null
+    }
+
+    val entries: Map<String, Map<String, String>> by lazy {
+        mapOf(
+            "ja" to jaMap,
+            "ko" to koMap,
+            "vi" to viMap,
+            "th" to thMap,
+            "id" to idMap,
+            "hi" to hiMap,
+            "ar" to arMap,
+            "ru" to ruMap
+        )
+    }
 }

@@ -1,8 +1,8 @@
 package com.example.logic.translations
 
 internal object TranslationDataCore {
-    val entries: Map<String, Map<String, String>> = mapOf(
-        "zh-TW" to mapOf(
+    private val zhTwMap: Map<String, String> by lazy {
+        mapOf(
             // System & Legacy Keys
             "system_lang_title" to "系統應用程式語言設定",
             "system_lang_desc" to "允許直接透過 Android 系統設定變更此應用程式語言（支援 Android 13+ 應用程式專屬語言設定），設定將自動雙向即時同步。",
@@ -174,7 +174,7 @@ internal object TranslationDataCore {
             "topbar_submode_auto_volume" to "自動·體",
             "topbar_submode_auto_circle" to "自動·圓",
             "topbar_submode_auto_angle" to "自動·角",
-            "topbar_menu_auto" to "智慧自動 (Auto)",
+            "topbar_menu_auto" to "標準測量 (直線 / 高度)",
             "topbar_menu_distance" to "直線距離 (Distance)",
             "topbar_menu_area" to "封閉面積 (Area)",
             "topbar_menu_height" to "垂直高度 (Height)",
@@ -295,8 +295,10 @@ internal object TranslationDataCore {
             "guide_angle_live_fmt" to "即時夾角：%s · 點擊「＋」完成",
             "guide_angle_vertex_title" to "瞄準夾角頂點 (轉折點)",
             "guide_angle_edge1_fmt" to "第 1 邊長：%s · 點擊「＋」設為頂點",
-            "guide_end_title" to "向終點延伸線段",
+            "guide_end_title" to "向終點延伸或瞄準垂直虛線",
             "guide_end_sub_fmt" to "即時長度：%s · 點擊「＋」確定",
+            "guide_vertical_snapped_title" to "已吸附垂直鉛垂線",
+            "guide_vertical_snapped_sub_fmt" to "垂直高度：%s · 點擊「＋」鎖定頂點",
             "guide_area_done_fmt" to "多邊形面積已完成 (%d 點)",
             "guide_edge_done_fmt" to "邊長：%s · 可繼續加點或儲存",
             "guide_vol_done_title" to "3D 立體體積已完成",
@@ -376,12 +378,26 @@ internal object TranslationDataCore {
             "hist_select_left_title" to "從左側選擇一筆測量紀錄",
             "hist_select_left_desc" to "即可於此預覽照片／影片、編輯備註或匯出 PDF 與 CSV 報表",
             "hist_filter_all" to "全部",
+            "hist_filter_linear" to "直線/高",
+            "hist_filter_geometry" to "幾何圖",
+            "hist_filter_media" to "影音",
             "hist_filter_distance" to "距離",
             "hist_filter_circle" to "圓形",
             "hist_filter_area" to "面積",
             "hist_filter_height" to "高度",
             "hist_filter_volume" to "體積",
             "hist_filter_angle" to "角度",
+            "hist_edit_title" to "名稱",
+            "hist_title_placeholder" to "輸入測量紀錄名稱...",
+            "hist_title_updated" to "紀錄名稱與備註已更新",
+            "hist_back_desc" to "返回",
+            "hist_mute" to "靜音",
+            "hist_unmute" to "取消靜音",
+            "hist_prev_photo" to "上一張照片",
+            "hist_next_photo" to "下一張照片",
+            "hist_photo_index_fmt" to "%1\$d / %2\$d",
+            "hist_reset_zoom" to "重設縮放",
+            "hist_save_changes" to "儲存變更",
             "hist_header_fmt" to "AR 歷史測量紀錄 (%d)",
             "hist_export_csv" to "匯出 CSV",
             "hist_search_hint" to "搜尋測量紀錄與備註...",
@@ -962,9 +978,9 @@ internal object TranslationDataCore {
             "ai_engine_title" to "AI 測量引擎與模型管理",
             "ai_engine_desc" to "自由切換輕量高速或精準重載端側模型，所有模型權重皆經 SHA-256 驗證且於本機執行。",
             "ai_engine_tier_label" to "測量推理引擎層級",
-            "ai_tier_light" to "輕量高速",
-            "ai_tier_precision" to "精準重載",
-            "ai_tier_geometric" to "幾何備援",
+            "ai_tier_light" to "輕量",
+            "ai_tier_precision" to "精準",
+            "ai_tier_geometric" to "幾何",
             "ai_manifest_url_label" to "遠端模型清單 (HTTPS URL)",
             "ai_manifest_refresh" to "檢查更新",
             "ai_manifest_save_url" to "套用網址",
@@ -1007,9 +1023,11 @@ internal object TranslationDataCore {
             "vol_surface_area_fmt" to "表面積 %s",
             "vol_guardrail_title" to "安全掃描引導",
             "vol_thermal_paused_hint" to "ADPF 溫控保護中，請手動補拍關鍵視角"
-        ),
+        )
+    }
 
-        "zh-CN" to mapOf(
+    private val zhCnMap: Map<String, String> by lazy {
+        mapOf(
             "system_lang_title" to "系统应用程序语言设置",
             "system_lang_desc" to "允许直接通过 Android 系统设置变更此应用程序语言（支持 Android 13+ 应用程序专属语言设置），设置将自动双向实时同步。",
             "system_lang_btn" to "前往系统设置切换",
@@ -1177,7 +1195,7 @@ internal object TranslationDataCore {
             "topbar_submode_auto_volume" to "自动·体",
             "topbar_submode_auto_circle" to "自动·圆",
             "topbar_submode_auto_angle" to "自动·角",
-            "topbar_menu_auto" to "智能自动 (Auto)",
+            "topbar_menu_auto" to "标准测量 (距离 / 高度)",
             "topbar_menu_distance" to "直线距离 (Distance)",
             "topbar_menu_area" to "封闭面积 (Area)",
             "topbar_menu_height" to "垂直高度 (Height)",
@@ -1295,8 +1313,10 @@ internal object TranslationDataCore {
             "guide_angle_live_fmt" to "实时夹角：%s · 点击“＋”完成",
             "guide_angle_vertex_title" to "瞄准夹角顶点 (转折点)",
             "guide_angle_edge1_fmt" to "第 1 边长：%s · 点击“＋”设为顶点",
-            "guide_end_title" to "向终点延伸线段",
+            "guide_end_title" to "向终点延伸或瞄准垂直虚线",
             "guide_end_sub_fmt" to "实时长度：%s · 点击“＋”确定",
+            "guide_vertical_snapped_title" to "已吸附垂直铅垂线",
+            "guide_vertical_snapped_sub_fmt" to "垂直高度：%s · 点击“＋”锁定顶点",
             "guide_area_done_fmt" to "多边形面积已完成 (%d 点)",
             "guide_edge_done_fmt" to "边长：%s · 可继续加点或保存",
             "guide_vol_done_title" to "3D 立体体积已完成",
@@ -1372,12 +1392,26 @@ internal object TranslationDataCore {
             "hist_select_left_title" to "从左侧选择一条测量记录",
             "hist_select_left_desc" to "即可在此预览照片／视频、编辑备注或导出 PDF 与 CSV 报表",
             "hist_filter_all" to "全部",
+            "hist_filter_linear" to "直线/高",
+            "hist_filter_geometry" to "几何图",
+            "hist_filter_media" to "影音",
             "hist_filter_distance" to "距离",
             "hist_filter_circle" to "圆形",
             "hist_filter_area" to "面积",
             "hist_filter_height" to "高度",
             "hist_filter_volume" to "体积",
             "hist_filter_angle" to "角度",
+            "hist_edit_title" to "名称",
+            "hist_title_placeholder" to "输入测量记录名称...",
+            "hist_title_updated" to "记录名称与备注已更新",
+            "hist_back_desc" to "返回",
+            "hist_mute" to "静音",
+            "hist_unmute" to "取消静音",
+            "hist_prev_photo" to "上一张照片",
+            "hist_next_photo" to "下一张照片",
+            "hist_photo_index_fmt" to "%1\$d / %2\$d",
+            "hist_reset_zoom" to "重置缩放",
+            "hist_save_changes" to "保存更改",
             "hist_header_fmt" to "AR 历史测量记录 (%d)",
             "hist_export_csv" to "导出 CSV",
             "hist_search_hint" to "搜索测量记录与备注...",
@@ -1954,9 +1988,9 @@ internal object TranslationDataCore {
             "ai_engine_title" to "AI 测量引擎与模型管理",
             "ai_engine_desc" to "自由切换轻量高速或精准重载端侧模型，所有模型权重均经 SHA-256 验证并在本地运行。",
             "ai_engine_tier_label" to "测量推理引擎层级",
-            "ai_tier_light" to "轻量高速",
-            "ai_tier_precision" to "精准重载",
-            "ai_tier_geometric" to "几何备援",
+            "ai_tier_light" to "轻量",
+            "ai_tier_precision" to "精准",
+            "ai_tier_geometric" to "几何",
             "ai_manifest_url_label" to "远程模型清单 (HTTPS URL)",
             "ai_manifest_refresh" to "检查更新",
             "ai_manifest_save_url" to "应用网址",
@@ -1999,9 +2033,11 @@ internal object TranslationDataCore {
             "vol_surface_area_fmt" to "表面积 %s",
             "vol_guardrail_title" to "安全扫描引导",
             "vol_thermal_paused_hint" to "ADPF 温控保护中，请手动补拍关键视角"
-        ),
+        )
+    }
 
-        "zh-HK" to mapOf(
+    private val zhHkMap: Map<String, String> by lazy {
+        mapOf(
             "app_title" to "相機 AR 量測儀",
             "nav_camera" to "AR 測量",
             "nav_ruler" to "螢幕尺",
@@ -2014,9 +2050,11 @@ internal object TranslationDataCore {
             "unit_short_m" to "米",
             "unit_short_cm" to "厘米",
             "btn_grant_perm" to "授權相機權限"
-        ),
+        )
+    }
 
-        "en" to mapOf(
+    private val enMap: Map<String, String> by lazy {
+        mapOf(
             "system_lang_title" to "System App Language Settings",
             "system_lang_desc" to "Switch this app's language directly from the Android System Settings app (Android 13+ Per-App Language Preferences). Settings sync bidirectionally in real time.",
             "system_lang_btn" to "Open System Settings",
@@ -2184,7 +2222,7 @@ internal object TranslationDataCore {
             "topbar_submode_auto_volume" to "Auto·V",
             "topbar_submode_auto_circle" to "Auto·C",
             "topbar_submode_auto_angle" to "Auto·∠",
-            "topbar_menu_auto" to "Smart Auto (Auto)",
+            "topbar_menu_auto" to "Standard (Dist / Height)",
             "topbar_menu_distance" to "Distance",
             "topbar_menu_area" to "Polygon Area",
             "topbar_menu_height" to "Vertical Height",
@@ -2302,8 +2340,10 @@ internal object TranslationDataCore {
             "guide_angle_live_fmt" to "Live angle: %s · Tap '+' to finish",
             "guide_angle_vertex_title" to "Aim at angle vertex (corner)",
             "guide_angle_edge1_fmt" to "1st arm: %s · Tap '+' for vertex",
-            "guide_end_title" to "Extend to endpoint",
+            "guide_end_title" to "Extend or aim at vertical axis",
             "guide_end_sub_fmt" to "Length: %s · Tap '+' to confirm",
+            "guide_vertical_snapped_title" to "Snapped to Vertical Axis",
+            "guide_vertical_snapped_sub_fmt" to "Height: %s · Tap '+' to lock top",
             "guide_area_done_fmt" to "Polygon area complete (%d pts)",
             "guide_edge_done_fmt" to "Edge: %s · Add more points or save",
             "guide_vol_done_title" to "3D Volume Complete",
@@ -2379,12 +2419,26 @@ internal object TranslationDataCore {
             "hist_select_left_title" to "Select a record from the left",
             "hist_select_left_desc" to "Preview photos/videos, edit notes, or export PDF and CSV reports here",
             "hist_filter_all" to "All",
+            "hist_filter_linear" to "Linear",
+            "hist_filter_geometry" to "Shapes",
+            "hist_filter_media" to "Media",
             "hist_filter_distance" to "Distance",
             "hist_filter_circle" to "Circle",
             "hist_filter_area" to "Area",
             "hist_filter_height" to "Height",
             "hist_filter_volume" to "Volume",
             "hist_filter_angle" to "Angle",
+            "hist_edit_title" to "Title",
+            "hist_title_placeholder" to "Enter measurement title...",
+            "hist_title_updated" to "Title and notes updated",
+            "hist_back_desc" to "Back",
+            "hist_mute" to "Mute",
+            "hist_unmute" to "Unmute",
+            "hist_prev_photo" to "Previous photo",
+            "hist_next_photo" to "Next photo",
+            "hist_photo_index_fmt" to "%1\$d / %2\$d",
+            "hist_reset_zoom" to "Reset zoom",
+            "hist_save_changes" to "Save Changes",
             "hist_header_fmt" to "AR History (%d)",
             "hist_export_csv" to "Export CSV",
             "hist_search_hint" to "Search records & notes...",
@@ -2961,9 +3015,9 @@ internal object TranslationDataCore {
             "ai_engine_title" to "AI Measure Engine & Models",
             "ai_engine_desc" to "Switch between Light Fast and Precision Heavy on-device tiers. All weights run locally after SHA-256 verification.",
             "ai_engine_tier_label" to "Inference Engine Tier",
-            "ai_tier_light" to "Light Fast",
-            "ai_tier_precision" to "Precision Heavy",
-            "ai_tier_geometric" to "Geometric Fallback",
+            "ai_tier_light" to "Light",
+            "ai_tier_precision" to "Precise",
+            "ai_tier_geometric" to "Geom",
             "ai_manifest_url_label" to "Remote Manifest (HTTPS URL)",
             "ai_manifest_refresh" to "Check Updates",
             "ai_manifest_save_url" to "Apply URL",
@@ -3006,9 +3060,11 @@ internal object TranslationDataCore {
             "vol_surface_area_fmt" to "Surface %s",
             "vol_guardrail_title" to "Scan Guidance",
             "vol_thermal_paused_hint" to "ADPF thermal guard active — capture views manually"
-        ),
+        )
+    }
 
-        "en-US" to mapOf(
+    private val enUsMap: Map<String, String> by lazy {
+        mapOf(
             "app_title" to "AR Camera Ruler & Meter",
             "nav_camera" to "AR Camera",
             "nav_ruler" to "Screen Ruler",
@@ -3016,9 +3072,11 @@ internal object TranslationDataCore {
             "history_title" to "Measurement History",
             "unit_meter" to "Meters (m)",
             "unit_cm" to "Centimeters (cm)"
-        ),
+        )
+    }
 
-        "en-GB" to mapOf(
+    private val enGbMap: Map<String, String> by lazy {
+        mapOf(
             "app_title" to "AR Camera Measure & Ruler",
             "nav_camera" to "AR Camera",
             "nav_ruler" to "Screen Ruler",
@@ -3032,5 +3090,26 @@ internal object TranslationDataCore {
             "set_visual_accent_sec" to "AR Line & Badge Accent Colour",
             "set_row_camera_title" to "Camera Quality, Colour & Light"
         )
-    )
+    }
+
+    fun getLanguageMap(code: String): Map<String, String>? = when (code) {
+        "zh-TW" -> zhTwMap
+        "zh-CN" -> zhCnMap
+        "zh-HK" -> zhHkMap
+        "en" -> enMap
+        "en-US" -> enUsMap
+        "en-GB" -> enGbMap
+        else -> null
+    }
+
+    val entries: Map<String, Map<String, String>> by lazy {
+        mapOf(
+            "zh-TW" to zhTwMap,
+            "zh-CN" to zhCnMap,
+            "zh-HK" to zhHkMap,
+            "en" to enMap,
+            "en-US" to enUsMap,
+            "en-GB" to enGbMap
+        )
+    }
 }

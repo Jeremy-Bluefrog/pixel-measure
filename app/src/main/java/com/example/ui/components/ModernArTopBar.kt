@@ -3,7 +3,6 @@ package com.example.ui.components
 import android.content.Context
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -17,8 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowDropDown
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.*
 import com.example.ui.theme.AppIcons
@@ -26,7 +23,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -40,11 +36,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.logic.ai.AiEngineMode
 import com.example.ui.i18n.tr
-import com.example.ui.theme.ExpressiveCookie8Shape
 import com.example.ui.theme.ExpressiveMotion
 import com.example.ui.theme.ExpressiveTypography
 import com.example.ui.theme.rememberExpressiveConnectedShape
-import com.example.ui.theme.rememberExpressivePressCorner
 import com.example.ui.viewmodel.MeasureViewModel
 
 @Composable
@@ -53,7 +47,7 @@ fun ModernArTopBar(
     context: Context,
     subMode: Int,
     autoDetectedType: String,
-    selectedUnit: String,
+    @Suppress("UNUSED_PARAMETER") selectedUnit: String = "",
     isTorchOn: Boolean,
     torchBrightness: Float,
     cameraAspectRatio: String,
@@ -90,17 +84,17 @@ fun ModernArTopBar(
             .fillMaxWidth()
             .widthIn(max = 640.dp)
             .then(if (applyStatusBarsPadding) Modifier.statusBarsPadding() else Modifier)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // 1. Top Bar Controls Row (M3 Expressive SplitButton + Connected Action Group)
+        // 1. Top Bar Controls Row (M3 Expressive SplitButton + AI Engine Pill + Connected Action Group)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Left: Expressive SubMode Split Button & Morphing Unit Pill
+            // Left: Expressive SubMode Split Button & AI Engine Tier Pill
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -111,14 +105,11 @@ fun ModernArTopBar(
                 var showSubModeMenu by remember { mutableStateOf(false) }
                 val subModeLabel = when (subMode) {
                     1 -> tr("topbar_submode_area")
-                    2 -> tr("topbar_submode_height")
-                    3 -> tr("topbar_submode_volume")
                     4 -> tr("topbar_submode_circle")
                     5 -> tr("topbar_submode_angle")
                     else -> when (autoDetectedType) {
                         "HEIGHT" -> tr("topbar_submode_auto_height")
                         "AREA" -> tr("topbar_submode_auto_area")
-                        "VOLUME" -> tr("topbar_submode_auto_volume")
                         "CIRCLE" -> tr("topbar_submode_auto_circle")
                         "ANGLE" -> tr("topbar_submode_auto_angle")
                         else -> tr("topbar_submode_auto")
@@ -126,8 +117,6 @@ fun ModernArTopBar(
                 }
                 val subModeIcon = when (subMode) {
                     1 -> AppIcons.SquareFoot
-                    2 -> AppIcons.Height
-                    3 -> AppIcons.ViewInAr
                     4 -> AppIcons.Adjust
                     5 -> AppIcons.Architecture
                     else -> AppIcons.AutoMode
@@ -138,7 +127,7 @@ fun ModernArTopBar(
                         label = subModeLabel,
                         leadingIcon = subModeIcon,
                         onPrimaryClick = {
-                            val cycleOrder = listOf(0, 1, 2, 3, 4, 5)
+                            val cycleOrder = listOf(0, 1, 4, 5)
                             val nextIdx = (cycleOrder.indexOf(subMode) + 1) % cycleOrder.size
                             viewModel.setCameraSubMode(cycleOrder[nextIdx])
                         },
@@ -160,15 +149,12 @@ fun ModernArTopBar(
                     ) {
                         listOf(
                             0 to (tr("topbar_menu_auto") to AppIcons.AutoMode),
-                            -1 to (tr("topbar_menu_distance") to AppIcons.Straighten),
                             1 to (tr("topbar_menu_area") to AppIcons.SquareFoot),
-                            2 to (tr("topbar_menu_height") to AppIcons.Height),
-                            3 to (tr("topbar_menu_volume") to AppIcons.ViewInAr),
                             4 to (tr("topbar_menu_circle") to AppIcons.Adjust),
                             5 to (tr("topbar_menu_angle") to AppIcons.Architecture)
                         ).forEach { (modeId, info) ->
                             val (label, icon) = info
-                            val isSelected = (modeId == 0 && subMode == 0) || (modeId == subMode) || (modeId == -1 && subMode == 0 && autoDetectedType == "DISTANCE")
+                            val isSelected = modeId == subMode || (modeId == 0 && subMode !in listOf(1, 4, 5))
                             DropdownMenuItem(
                                 text = {
                                     Text(
@@ -181,11 +167,7 @@ fun ModernArTopBar(
                                     Icon(icon, null, tint = if (isSelected) colorPrimary else colorOnSurfaceVariant)
                                 },
                                 onClick = {
-                                    if (modeId == -1) {
-                                        viewModel.setCameraSubMode(0)
-                                    } else {
-                                        viewModel.setCameraSubMode(modeId)
-                                    }
+                                    viewModel.setCameraSubMode(modeId)
                                     showSubModeMenu = false
                                 },
                                 modifier = Modifier.testTag("submode_menu_item_$modeId")
@@ -215,95 +197,6 @@ fun ModernArTopBar(
                     }
                 }
 
-                // Unit Quick Selector Pill with Expressive Corner Morph
-                var showUnitMenu by remember { mutableStateOf(false) }
-                val unitInteraction = remember { MutableInteractionSource() }
-                val isUnitPressed by unitInteraction.collectIsPressedAsState()
-                val unitCorner by rememberExpressivePressCorner(
-                    isPressed = isUnitPressed || showUnitMenu,
-                    restingCorner = 20.dp,
-                    pressedCorner = 10.dp
-                )
-                val unitScale by animateFloatAsState(
-                    targetValue = 1.0f,
-                    animationSpec = ExpressiveMotion.spatialFast(),
-                    label = "unitPillScale"
-                )
-                Box {
-                    Surface(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            showUnitMenu = true
-                        },
-                        interactionSource = unitInteraction,
-                        shape = RoundedCornerShape(unitCorner),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = if (isDark) 0.78f else 0.92f),
-                        contentColor = colorPrimary,
-                        border = BorderStroke(0.8.dp, colorOutlineVariant.copy(alpha = if (isDark) 0.35f else 0.55f)),
-                        shadowElevation = 0.dp,
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .graphicsLayer {
-                                scaleX = unitScale
-                                scaleY = unitScale
-                            }
-                            .testTag("unit_selector_button")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                text = selectedUnit.uppercase(),
-                                style = ExpressiveTypography.labelNumeral,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = colorPrimary,
-                                maxLines = 1
-                            )
-                            Icon(
-                                Icons.Rounded.ArrowDropDown,
-                                contentDescription = null,
-                                tint = colorPrimary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-
-                    DropdownMenu(
-                        expanded = showUnitMenu,
-                        onDismissRequest = { showUnitMenu = false },
-                        modifier = Modifier.background(colorSurfaceContainer)
-                    ) {
-                        listOf(
-                            "mm" to tr("unit_mm"),
-                            "cm" to tr("unit_cm"),
-                            "m" to tr("unit_meter"),
-                            "in" to tr("unit_inch"),
-                            "ft" to tr("unit_ft"),
-                            "yd" to tr("unit_yd")
-                        ).forEach { (unitCode, label) ->
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        label,
-                                        fontWeight = if (selectedUnit == unitCode) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (selectedUnit == unitCode) colorPrimary else colorOnSurface
-                                    )
-                                },
-                                onClick = {
-                                    viewModel.setSelectedUnit(unitCode)
-                                    showUnitMenu = false
-                                },
-                                leadingIcon = if (selectedUnit == unitCode) {
-                                    { Icon(Icons.Rounded.Check, null, tint = colorPrimary) }
-                                } else null,
-                                modifier = Modifier.testTag("unit_menu_item_$unitCode")
-                            )
-                        }
-                    }
-                }
 
                 // AI Engine Tier Quick Selector Pill + Manual Update Badge Dot
                 val aiTierIcon = when (aiModelState.activeEngineMode) {
@@ -403,7 +296,7 @@ fun ModernArTopBar(
                     label = "torchConnectedTint"
                 )
                 val torchScale by animateFloatAsState(
-                    targetValue = 1f,
+                    targetValue = if (isTorchPressed) 0.94f else 1f,
                     animationSpec = ExpressiveMotion.spatialFast(),
                     label = "torchConnectedScale"
                 )
@@ -523,6 +416,7 @@ fun ModernArTopBar(
                                         shape = chipShape,
                                         modifier = Modifier
                                             .weight(1f)
+                                            .heightIn(min = 48.dp)
                                             .clip(chipShape)
                                             .clickable {
                                                 viewModel.setTorchBrightness(context, level)
@@ -581,7 +475,7 @@ fun ModernArTopBar(
                     innerActiveCorner = 16.dp
                 )
                 val historyScale by animateFloatAsState(
-                    targetValue = 1f,
+                    targetValue = if (isHistoryPressed) 0.94f else 1f,
                     animationSpec = ExpressiveMotion.spatialFast(),
                     label = "historyConnectedScale"
                 )
@@ -627,7 +521,7 @@ fun ModernArTopBar(
                     pressedOuterCorner = 12.dp
                 )
                 val settingsScale by animateFloatAsState(
-                    targetValue = 1f,
+                    targetValue = if (isSettingsPressed) 0.94f else 1f,
                     animationSpec = ExpressiveMotion.spatialFast(),
                     label = "settingsConnectedScale"
                 )

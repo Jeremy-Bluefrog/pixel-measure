@@ -83,4 +83,93 @@ class MainActivityColdLaunchTest {
             composeRule.onNodeWithTag("settings_back_btn").assertIsDisplayed()
         }
     }
+
+    @Test
+    fun `cold start defers network client calls and pauses AR session non-blockingly`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        var invokedOnStartup = false
+        val trapFactory = okhttp3.Call.Factory {
+            invokedOnStartup = true
+            throw AssertionError("Network callFactory must not execute during cold start")
+        }
+        val repo = com.example.logic.ai.AiModelRepository.create(app, callFactory = trapFactory)
+        org.junit.Assert.assertFalse(invokedOnStartup)
+        org.junit.Assert.assertNotNull(repo.state.value)
+
+        val arEngine = com.example.logic.ar.ModernArEngine(app)
+        arEngine.pauseAsync()
+        org.junit.Assert.assertFalse(arEngine.isSessionResumed)
+        org.junit.Assert.assertFalse(arEngine.isSessionResumedFlow.value)
+        arEngine.destroy()
+    }
+
+    @Test
+    fun `MainActivity and SettingsActivity keep default window colorMode on cold launch`() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                org.junit.Assert.assertNotEquals(
+                    android.content.pm.ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT,
+                    activity.window.colorMode
+                )
+            }
+        }
+        ActivityScenario.launch(SettingsActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                org.junit.Assert.assertNotEquals(
+                    android.content.pm.ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT,
+                    activity.window.colorMode
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `TranslationManager resolves lazy major and extended locales cleanly with fallback`() {
+        val jaTitle = com.example.logic.TranslationManager.getString("nav_camera", "ja")
+        val esTitle = com.example.logic.TranslationManager.getString("nav_camera", "es")
+        val swTitle = com.example.logic.TranslationManager.getString("nav_camera", "sw")
+        org.junit.Assert.assertEquals("AR 測定", jaTitle)
+        org.junit.Assert.assertEquals("Medición AR", esTitle)
+        org.junit.Assert.assertTrue(swTitle.isNotBlank() && swTitle != "nav_camera")
+
+        val fallback = com.example.logic.TranslationManager.getString("nonexistent_key_xyz", "ja")
+        org.junit.Assert.assertEquals("nonexistent_key_xyz", fallback)
+    }
+
+    @Test
+    fun `launcher activity and mipmap launcher icons resolve cleanly`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val launcherDrawable = androidx.core.content.ContextCompat.getDrawable(app, R.mipmap.ic_launcher)
+        val roundLauncherDrawable = androidx.core.content.ContextCompat.getDrawable(app, R.mipmap.ic_launcher_round)
+        org.junit.Assert.assertNotNull("ic_launcher drawable must resolve", launcherDrawable)
+        org.junit.Assert.assertNotNull("ic_launcher_round drawable must resolve", roundLauncherDrawable)
+
+        val launchIntent = android.content.Intent(android.content.Intent.ACTION_MAIN).apply {
+            addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+            setPackage(app.packageName)
+        }
+        val resolved = app.packageManager.queryIntentActivities(launchIntent, 0)
+        org.junit.Assert.assertTrue(
+            "MainActivity must resolve as LAUNCHER activity",
+            resolved.any { it.activityInfo.name == MainActivity::class.java.name && it.activityInfo.exported }
+        )
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "zh-rTW-w411dp-h891dp-night")
+    fun `MainActivity cold launches cleanly in dark theme`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        app.getSharedPreferences("measure_app_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .putString("theme_mode", "DARK")
+            .apply()
+
+        ActivityScenario.launch(MainActivity::class.java).use {
+            composeRule.mainClock.autoAdvance = false
+            composeRule.mainClock.advanceTimeBy(450)
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            composeRule.onNodeWithTag("welcome_screen").assertIsDisplayed()
+        }
+    }
 }
