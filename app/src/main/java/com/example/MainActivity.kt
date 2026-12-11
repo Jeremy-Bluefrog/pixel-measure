@@ -51,6 +51,13 @@ class MainActivity : ComponentActivity() {
         }
         applyEdgeToEdgeIfChanged(initialDark)
 
+        window.setBackgroundDrawable(
+            android.graphics.drawable.ColorDrawable(
+                if (initialDark) android.graphics.Color.parseColor("#FF090D16")
+                else android.graphics.Color.parseColor("#FFF8FAFC")
+            )
+        )
+
         val vmFactory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {

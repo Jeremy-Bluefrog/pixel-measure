@@ -226,6 +226,14 @@ fun ModernArCameraView(
         }
     }
 
+    LaunchedEffect(hasCameraTimedOut, isCameraUnavailable) {
+        if (hasCameraTimedOut || isCameraUnavailable) {
+            if (!isCameraSimulationActive) {
+                viewModel.setCameraSimulationActive(true)
+            }
+        }
+    }
+
     // Dialogs Visibility
     var showHelpDialog by remember { mutableStateOf(false) }
     var showSensorStatusDialog by remember { mutableStateOf(false) }
