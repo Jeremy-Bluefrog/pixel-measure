@@ -129,11 +129,7 @@ fun MainScreen(viewModel: MeasureViewModel) {
     val isCompactDetailOpen = !adaptiveState.useTwoPaneLayout && selectedRecordForDetail != null
     val isCompactHistoryPage = showHistorySheet && !adaptiveState.useTwoPaneLayout
     val isTranslucentOverlayActive = false
-    val isObscuredByFullscreenOverlay by remember(adaptiveState.useTwoPaneLayout) {
-        derivedStateOf {
-            showWelcomeScreen || showHistorySheet || isCompactDetailOpen
-        }
-    }
+    val isObscuredByFullscreenOverlay = showWelcomeScreen || showHistorySheet || isCompactDetailOpen
     val hardwareBlurRadius = 0f
 
     val isTakingPhoto by viewModel.isTakingPhoto.collectAsStateWithLifecycle()

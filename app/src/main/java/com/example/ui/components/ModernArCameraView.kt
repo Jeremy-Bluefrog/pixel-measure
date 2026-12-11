@@ -564,7 +564,7 @@ fun ModernArCameraView(
                         AndroidView(
                             factory = { ctx ->
                                 val textureView = TextureView(ctx).apply {
-                                    isOpaque = false
+                                    isOpaque = true
                                 }
                                 textureViewRef = textureView
                                 viewModel.registerArHost(arHostToken, camera2Manager)
