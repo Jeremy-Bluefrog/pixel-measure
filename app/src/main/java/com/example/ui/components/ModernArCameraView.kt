@@ -102,11 +102,13 @@ fun ModernArCameraView(
     val isTakingPhoto by viewModel.isTakingPhoto.collectAsStateWithLifecycle()
     val effectiveTargetFps by viewModel.effectiveTargetFps.collectAsStateWithLifecycle()
     val isCameraSimulationActive by viewModel.isCameraSimulationActive.collectAsStateWithLifecycle()
+    val isCameraUnavailable by viewModel.isCameraUnavailable.collectAsStateWithLifecycle()
     val isArSessionResumed by viewModel.modernArEngine.isSessionResumedFlow.collectAsStateWithLifecycle()
 
     var textureViewRef by remember { mutableStateOf<TextureView?>(null) }
     var modernArVulkanViewRef by remember { mutableStateOf<VulkanArSceneView?>(null) }
     var hasFirstCameraFrame by remember { mutableStateOf(false) }
+    var hasCameraTimedOut by remember { mutableStateOf(false) }
 
     // Dedicated single-instance Camera2 manager scoped to this AR view instance
     val arHostToken = remember { Any() }
@@ -123,48 +125,61 @@ fun ModernArCameraView(
 
     val startCameraAndArPipeline: (TextureView) -> Unit = remember(viewModel, camera2Manager, hostActivity, arHostToken) {
         { tv: TextureView ->
+            hasCameraTimedOut = false
+            viewModel.markCameraStartupPending()
             coroutineScope.launch {
-                viewModel.registerArHost(arHostToken, camera2Manager)
-                viewModel.ensureArCoreInitialized(
-                    activity = hostActivity,
-                    forceRetry = (viewModel.modernArEngine.session == null)
-                )
-                if (!tv.isAvailable) return@launch
-                val rot = getDisplayRotation(context)
-                if (tv.width > 0 && tv.height > 0) {
-                    viewModel.updateDisplayGeometry(rot, tv.width, tv.height)
-                    viewModel.modernArEngine.setDisplayGeometry(rot, tv.width, tv.height)
-                }
-                val sc = viewModel.modernArEngine.sharedCamera
-                if (sc != null) {
-                    camera2Manager.sharedCamera = sc
-                    camera2Manager.preferredCameraId = viewModel.modernArEngine.selectedCameraId
-                    camera2Manager.preferredPreviewSize = viewModel.modernArEngine.selectedCameraImageSize
-                    camera2Manager.preferredAspectRatio = viewModel.modernArEngine.selectedCameraImageSize?.let {
-                        if (it.height > 0) it.width.toFloat() / it.height.toFloat() else null
+                try {
+                    viewModel.registerArHost(arHostToken, camera2Manager)
+                    viewModel.ensureArCoreInitialized(
+                        activity = hostActivity,
+                        forceRetry = (viewModel.modernArEngine.session == null)
+                    )
+                    if (!tv.isAvailable) return@launch
+                    val rot = getDisplayRotation(context)
+                    if (tv.width > 0 && tv.height > 0) {
+                        viewModel.updateDisplayGeometry(rot, tv.width, tv.height)
+                        viewModel.modernArEngine.setDisplayGeometry(rot, tv.width, tv.height)
                     }
-                    camera2Manager.preferredFpsRange = viewModel.modernArEngine.selectedCameraFpsRange
-                    if (camera2Manager.isCameraOpenWithoutSharedCamera() && !camera2Manager.isFrontFacing) {
-                        camera2Manager.reconnectWithSharedCamera(
-                            sharedCam = sc,
-                            cameraId = viewModel.modernArEngine.selectedCameraId,
-                            imageSize = viewModel.modernArEngine.selectedCameraImageSize,
-                            fpsRange = viewModel.modernArEngine.selectedCameraFpsRange,
-                            onBeforeCloseCamera = { viewModel.modernArEngine.pauseAsync() }
-                        ) { isHighSpeed, size ->
-                            android.util.Log.i("CameraView", "Reconnected SharedCamera session. HighSpeed=$isHighSpeed, Size=${size.width}x${size.height}")
-                            tv.post {
+                    val sc = viewModel.modernArEngine.sharedCamera
+                    if (sc != null) {
+                        camera2Manager.sharedCamera = sc
+                        camera2Manager.preferredCameraId = viewModel.modernArEngine.selectedCameraId
+                        camera2Manager.preferredPreviewSize = viewModel.modernArEngine.selectedCameraImageSize
+                        camera2Manager.preferredAspectRatio = viewModel.modernArEngine.selectedCameraImageSize?.let {
+                            if (it.height > 0) it.width.toFloat() / it.height.toFloat() else null
+                        }
+                        camera2Manager.preferredFpsRange = viewModel.modernArEngine.selectedCameraFpsRange
+                        if (camera2Manager.isCameraOpenWithoutSharedCamera() && !camera2Manager.isFrontFacing) {
+                            camera2Manager.reconnectWithSharedCamera(
+                                sharedCam = sc,
+                                cameraId = viewModel.modernArEngine.selectedCameraId,
+                                imageSize = viewModel.modernArEngine.selectedCameraImageSize,
+                                fpsRange = viewModel.modernArEngine.selectedCameraFpsRange,
+                                onBeforeCloseCamera = { viewModel.modernArEngine.pauseAsync() }
+                            ) { isHighSpeed, size ->
+                                android.util.Log.i("CameraView", "Reconnected SharedCamera session. HighSpeed=$isHighSpeed, Size=${size.width}x${size.height}")
+                                tv.post {
+                                    if (tv.width > 0 && tv.height > 0 && size.width > 0 && size.height > 0) {
+                                        camera2Manager.configureTransform(tv, tv.width, tv.height)
+                                    }
+                                }
+                            }
+                            return@launch
+                        }
+                    }
+                    camera2Manager.openCameraAndStartSession(tv) { isHighSpeed, size ->
+                        android.util.Log.i("CameraView", "Session ready. HighSpeed=$isHighSpeed, Size=${size.width}x${size.height}")
+                        tv.post {
+                            if (tv.width > 0 && tv.height > 0 && size.width > 0 && size.height > 0) {
                                 camera2Manager.configureTransform(tv, tv.width, tv.height)
                             }
                         }
-                        return@launch
                     }
-                }
-                camera2Manager.openCameraAndStartSession(tv) { isHighSpeed, size ->
-                    android.util.Log.i("CameraView", "Session ready. HighSpeed=$isHighSpeed, Size=${size.width}x${size.height}")
-                    tv.post {
-                        camera2Manager.configureTransform(tv, tv.width, tv.height)
-                    }
+                } catch (ce: kotlinx.coroutines.CancellationException) {
+                    throw ce
+                } catch (t: Throwable) {
+                    android.util.Log.w("CameraView", "startCameraAndArPipeline error: ${t.message}", t)
+                    hasCameraTimedOut = true
                 }
             }
         }
@@ -186,6 +201,28 @@ fun ModernArCameraView(
     LaunchedEffect(hasCameraPermission, isCameraSimulationActive) {
         if (hasCameraPermission && viewModel.modernArEngine.session == null) {
             viewModel.checkAndInitArCore(hostActivity, forceRetry = true)
+        }
+    }
+
+    LaunchedEffect(
+        hasCameraPermission,
+        isCameraSimulationActive,
+        hasFirstCameraFrame,
+        isCameraUnavailable,
+        isObscuredByFullscreenOverlay
+    ) {
+        if (hasCameraPermission &&
+            !isCameraSimulationActive &&
+            !hasFirstCameraFrame &&
+            !isCameraUnavailable &&
+            !isObscuredByFullscreenOverlay
+        ) {
+            withContext(Dispatchers.Main) {
+                delay(1800L)
+            }
+            if (!hasFirstCameraFrame) {
+                hasCameraTimedOut = true
+            }
         }
     }
 
@@ -527,7 +564,7 @@ fun ModernArCameraView(
                         AndroidView(
                             factory = { ctx ->
                                 val textureView = TextureView(ctx).apply {
-                                    isOpaque = true
+                                    isOpaque = false
                                 }
                                 textureViewRef = textureView
                                 viewModel.registerArHost(arHostToken, camera2Manager)
@@ -535,6 +572,7 @@ fun ModernArCameraView(
                                 textureView.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                                     override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
                                         hasFirstCameraFrame = false
+                                        hasCameraTimedOut = false
                                         val rot = getDisplayRotation(ctx)
                                         viewModel.updateDisplayGeometry(rot, width, height)
                                         viewModel.modernArEngine.setDisplayGeometry(rot, width, height)
@@ -556,6 +594,9 @@ fun ModernArCameraView(
                                         if (!hasFirstCameraFrame) {
                                             hasFirstCameraFrame = true
                                         }
+                                        if (hasCameraTimedOut) {
+                                            hasCameraTimedOut = false
+                                        }
                                     }
                                 }
 
@@ -566,6 +607,7 @@ fun ModernArCameraView(
                             },
                             onRelease = { _ ->
                                 hasFirstCameraFrame = false
+                                hasCameraTimedOut = false
                                 modernArVulkanViewRef?.onPause()
                                 viewModel.pauseArAndCameraIfOwned(arHostToken, camera2Manager)
                                 textureViewRef = null
@@ -573,14 +615,50 @@ fun ModernArCameraView(
                             modifier = Modifier.fillMaxSize()
                         )
 
+                        val showFallbackBackdrop = !hasFirstCameraFrame && (isCameraUnavailable || hasCameraTimedOut)
+                        val showLoadingOverlay = !hasFirstCameraFrame && !showFallbackBackdrop
+
+                        if (showFallbackBackdrop) {
+                            val fallbackGridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f)
+                            val fallbackGlowColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                                    .testTag("ar_camera_fallback_backdrop")
+                            ) {
+                                androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+                                    val w = size.width
+                                    val h = size.height
+                                    val step = 56.dp.toPx()
+                                    var x = 0f
+                                    while (x < w) {
+                                        drawLine(fallbackGridColor, Offset(x, 0f), Offset(x, h), 1f)
+                                        x += step
+                                    }
+                                    var y = 0f
+                                    while (y < h) {
+                                        drawLine(fallbackGridColor, Offset(0f, y), Offset(w, y), 1f)
+                                        y += step
+                                    }
+                                    drawCircle(
+                                        color = fallbackGlowColor,
+                                        radius = w * 0.42f,
+                                        center = Offset(w / 2f, h * 0.52f)
+                                    )
+                                }
+                            }
+                        }
+
                         androidx.compose.animation.AnimatedVisibility(
-                            visible = !hasFirstCameraFrame,
+                            visible = showLoadingOverlay,
                             exit = androidx.compose.animation.fadeOut(animationSpec = tween(220))
                         ) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .background(MaterialTheme.colorScheme.surfaceContainerLowest),
+                                    .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                                    .testTag("ar_camera_loading_indicator"),
                                 contentAlignment = Alignment.Center
                             ) {
                                 CircularProgressIndicator(

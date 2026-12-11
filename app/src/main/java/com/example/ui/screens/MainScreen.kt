@@ -241,7 +241,7 @@ fun MainScreen(viewModel: MeasureViewModel) {
                         .fillMaxHeight()
                 ) {
                     Scaffold(
-                        containerColor = if (currentMode == 0 && !showWelcomeScreen) Color.Transparent else MaterialTheme.colorScheme.background,
+                        containerColor = MaterialTheme.colorScheme.background,
                         snackbarHost = {
                             SnackbarHost(hostState = snackbarHostState) { data ->
                                 Snackbar(

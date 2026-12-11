@@ -51,7 +51,16 @@ class MainActivity : ComponentActivity() {
         }
         applyEdgeToEdgeIfChanged(initialDark)
 
-        viewModel = ViewModelProvider(this)[MeasureViewModel::class.java]
+        val vmFactory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
+                if (modelClass.isAssignableFrom(MeasureViewModel::class.java)) {
+                    return MeasureViewModel(application) as T
+                }
+                throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
+            }
+        }
+        viewModel = ViewModelProvider(this, vmFactory)[MeasureViewModel::class.java]
 
         setContent {
             val dynamicColor by viewModel.dynamicColorEnabled.collectAsStateWithLifecycle()

@@ -5,11 +5,16 @@ import android.app.Application
 import android.content.Context
 import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import org.junit.After
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -23,6 +28,33 @@ class MainActivityColdLaunchTest {
 
     @get:Rule
     val composeRule = createEmptyComposeRule()
+
+    @Before
+    fun clearPrefsBefore() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        app.getSharedPreferences("measure_app_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
+    }
+
+    @After
+    fun clearPrefsAfter() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        app.getSharedPreferences("measure_app_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
+        runCatching { Shadows.shadowOf(Looper.getMainLooper()).idle() }
+    }
+
+    private fun assertHasNonZeroBounds(tag: String) {
+        val bounds = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+        org.junit.Assert.assertTrue(
+            "Node '$tag' must have positive laid-out dimensions, got ${bounds.width} x ${bounds.height}",
+            bounds.width.value > 1f && bounds.height.value > 1f
+        )
+    }
 
     @Test
     fun `MainActivity cold launches into WelcomeScreen and transitions cleanly to AR camera and Ruler`() {
@@ -38,7 +70,14 @@ class MainActivityColdLaunchTest {
             Shadows.shadowOf(Looper.getMainLooper()).idle()
 
             composeRule.onNodeWithTag("welcome_screen").assertIsDisplayed()
-            composeRule.onNodeWithTag("welcome_skip_btn").assertIsDisplayed().performClick()
+            assertHasNonZeroBounds("welcome_screen")
+            composeRule.onNodeWithTag("welcome_hero_card").assertIsDisplayed()
+            assertHasNonZeroBounds("welcome_hero_card")
+            composeRule.onNodeWithTag("welcome_next_btn").assertIsDisplayed()
+            assertHasNonZeroBounds("welcome_next_btn")
+            composeRule.onNodeWithTag("welcome_skip_btn").assertIsDisplayed()
+            assertHasNonZeroBounds("welcome_skip_btn")
+            composeRule.onNodeWithTag("welcome_skip_btn").performClick()
 
             composeRule.mainClock.advanceTimeBy(600)
             Shadows.shadowOf(Looper.getMainLooper()).idle()
@@ -49,6 +88,7 @@ class MainActivityColdLaunchTest {
             Shadows.shadowOf(Looper.getMainLooper()).idle()
 
             composeRule.onNodeWithTag("ruler_screen").assertIsDisplayed()
+            assertHasNonZeroBounds("ruler_screen")
         }
     }
 
@@ -68,7 +108,39 @@ class MainActivityColdLaunchTest {
 
             composeRule.onNodeWithTag("welcome_screen").assertDoesNotExist()
             composeRule.onNodeWithTag("ar_flat_layout").assertIsDisplayed()
+            assertHasNonZeroBounds("ar_flat_layout")
+            composeRule.onNodeWithTag("ar_live_viewport").assertIsDisplayed()
+            assertHasNonZeroBounds("ar_live_viewport")
             composeRule.onNodeWithTag("top_settings_button").assertIsDisplayed()
+            assertHasNonZeroBounds("top_settings_button")
+            composeRule.onNodeWithTag("segmented_button_ruler").assertIsDisplayed()
+            assertHasNonZeroBounds("segmented_button_ruler")
+        }
+    }
+
+    @Test
+    fun `AR viewport dismisses loading spinner and shows non-blocking fallback backdrop when camera yields zero frames`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.CAMERA)
+        app.getSharedPreferences("measure_app_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("has_seen_welcome_screen", true)
+            .commit()
+
+        ActivityScenario.launch(MainActivity::class.java).use {
+            composeRule.mainClock.autoAdvance = false
+            composeRule.mainClock.advanceTimeBy(300)
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(2200))
+            composeRule.mainClock.advanceTimeBy(500)
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            composeRule.onNodeWithTag("ar_camera_loading_indicator").assertDoesNotExist()
+            composeRule.onNodeWithTag("ar_camera_fallback_backdrop").assertIsDisplayed()
+            assertHasNonZeroBounds("ar_camera_fallback_backdrop")
+            composeRule.onNodeWithTag("ar_live_viewport").assertIsDisplayed()
+            assertHasNonZeroBounds("ar_live_viewport")
+            composeRule.onNodeWithTag("top_settings_button").assertIsDisplayed()
+            assertHasNonZeroBounds("top_settings_button")
         }
     }
 
@@ -162,7 +234,7 @@ class MainActivityColdLaunchTest {
         app.getSharedPreferences("measure_app_prefs", Context.MODE_PRIVATE)
             .edit()
             .putString("theme_mode", "DARK")
-            .apply()
+            .commit()
 
         ActivityScenario.launch(MainActivity::class.java).use {
             composeRule.mainClock.autoAdvance = false

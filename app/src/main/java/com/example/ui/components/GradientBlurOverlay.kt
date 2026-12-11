@@ -244,7 +244,7 @@ private fun buildDeepGaussianChainEffect(
  */
 @Stable
 class GradientBlurBackdropState internal constructor(
-    internal val graphicsLayer: GraphicsLayer
+    internal val graphicsLayer: GraphicsLayer? = null
 ) {
     @Volatile
     internal var sourcePositionInRoot: Offset = Offset.Zero
@@ -268,8 +268,7 @@ class GradientBlurBackdropState internal constructor(
 
 @Composable
 fun rememberGradientBlurBackdropState(): GradientBlurBackdropState {
-    val layer = rememberGraphicsLayer()
-    return remember(layer) { GradientBlurBackdropState(layer) }
+    return remember { GradientBlurBackdropState() }
 }
 
 /**

@@ -323,54 +323,65 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
                 return@withLock null
             }
             hasCheckedArCore = true
-            val precondition = withContext(Dispatchers.IO) {
-                modernArEngine.checkPreconditionsOffMainThread()
-            }
-            val installReady = when (precondition) {
-                ModernArEngine.PreconditionCheckResult.READY -> true
-                ModernArEngine.PreconditionCheckResult.NOT_READY -> false
-                ModernArEngine.PreconditionCheckResult.NEEDS_MAIN_THREAD_INSTALL -> {
-                    if (activity != null && hasPromptedAutoArCoreInstall.compareAndSet(false, true)) {
-                        withContext(Dispatchers.Main) {
-                            modernArEngine.ensureInstallReadyOnMainThread(activity, explicitUserAction = false)
+            try {
+                val precondition = withContext(Dispatchers.IO) {
+                    modernArEngine.checkPreconditionsOffMainThread()
+                }
+                val installReady = when (precondition) {
+                    ModernArEngine.PreconditionCheckResult.READY -> true
+                    ModernArEngine.PreconditionCheckResult.NOT_READY -> false
+                    ModernArEngine.PreconditionCheckResult.NEEDS_MAIN_THREAD_INSTALL -> {
+                        if (activity != null && hasPromptedAutoArCoreInstall.compareAndSet(false, true)) {
+                            withContext(Dispatchers.Main) {
+                                modernArEngine.ensureInstallReadyOnMainThread(activity, explicitUserAction = false)
+                            }
+                        } else {
+                            false
                         }
-                    } else {
-                        false
                     }
                 }
-            }
-            if (!installReady) {
+                if (!installReady) {
+                    withContext(Dispatchers.Main) {
+                        _isMeasurementAvailable.value = false
+                        updateFallbackCameraMatrices()
+                        Log.w("MeasureViewModel", "ARCore install/availability check returned not ready (status=${modernArEngine.arCoreStatus.value}); measurement gated.")
+                    }
+                    return@withLock null
+                }
+                val created = withContext(Dispatchers.IO) {
+                    modernArEngine.checkAndCreateSession(activity, skipInstallPrompt = true)
+                }
+                withContext(Dispatchers.Main) {
+                    if (created != null) {
+                        val sc = modernArEngine.sharedCamera
+                        val camMgr = highSpeedCamera2Manager
+                        if (sc != null && camMgr != null && !_isFrontCamera.value) {
+                            camMgr.sharedCamera = sc
+                            camMgr.preferredCameraId = modernArEngine.selectedCameraId
+                            camMgr.preferredAspectRatio = modernArEngine.selectedCameraImageSize?.let {
+                                if (it.height > 0) it.width.toFloat() / it.height.toFloat() else null
+                            }
+                            camMgr.preferredFpsRange = modernArEngine.selectedCameraFpsRange
+                        }
+                        // Keep _isMeasurementAvailable driven truthfully by tracked surface hits once frames arrive
+                        Log.i("MeasureViewModel", "Google ARCore session initialized (camId=${modernArEngine.selectedCameraId}, fps=${modernArEngine.selectedCameraFpsRange}).")
+                    } else {
+                        _isMeasurementAvailable.value = false
+                        updateFallbackCameraMatrices()
+                        Log.w("MeasureViewModel", "ARCore session unavailable (status=${modernArEngine.arCoreStatus.value}); measurement gated until ARCore is ready.")
+                    }
+                }
+                created
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                Log.w("MeasureViewModel", "ARCore initialization failed gracefully: ${t.message}", t)
                 withContext(Dispatchers.Main) {
                     _isMeasurementAvailable.value = false
                     updateFallbackCameraMatrices()
-                    Log.w("MeasureViewModel", "ARCore install/availability check returned not ready (status=${modernArEngine.arCoreStatus.value}); measurement gated.")
                 }
-                return@withLock null
+                null
             }
-            val created = withContext(Dispatchers.IO) {
-                modernArEngine.checkAndCreateSession(activity, skipInstallPrompt = true)
-            }
-            withContext(Dispatchers.Main) {
-                if (created != null) {
-                    val sc = modernArEngine.sharedCamera
-                    val camMgr = highSpeedCamera2Manager
-                    if (sc != null && camMgr != null && !_isFrontCamera.value) {
-                        camMgr.sharedCamera = sc
-                        camMgr.preferredCameraId = modernArEngine.selectedCameraId
-                        camMgr.preferredAspectRatio = modernArEngine.selectedCameraImageSize?.let {
-                            if (it.height > 0) it.width.toFloat() / it.height.toFloat() else null
-                        }
-                        camMgr.preferredFpsRange = modernArEngine.selectedCameraFpsRange
-                    }
-                    // Keep _isMeasurementAvailable driven truthfully by tracked surface hits once frames arrive
-                    Log.i("MeasureViewModel", "Google ARCore session initialized (camId=${modernArEngine.selectedCameraId}, fps=${modernArEngine.selectedCameraFpsRange}).")
-                } else {
-                    _isMeasurementAvailable.value = false
-                    updateFallbackCameraMatrices()
-                    Log.w("MeasureViewModel", "ARCore session unavailable (status=${modernArEngine.arCoreStatus.value}); measurement gated until ARCore is ready.")
-                }
-            }
-            created
         }
     }
 
@@ -1071,6 +1082,13 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
 
     private val _isCameraSimulationActive = MutableStateFlow(false)
     val isCameraSimulationActive: StateFlow<Boolean> = _isCameraSimulationActive.asStateFlow()
+
+    private val _isCameraUnavailable = MutableStateFlow(false)
+    val isCameraUnavailable: StateFlow<Boolean> = _isCameraUnavailable.asStateFlow()
+
+    fun markCameraStartupPending() {
+        _isCameraUnavailable.value = false
+    }
 
     fun setCameraSimulationActive(active: Boolean) {
         _isCameraSimulationActive.value = active
@@ -3109,12 +3127,14 @@ class MeasureViewModel(private val app: Application) : AndroidViewModel(app) {
         highSpeedCamera2Manager = manager
         if (manager != null) {
             manager.onCameraAvailable = {
+                _isCameraUnavailable.value = false
                 if (_isCameraSimulationActive.value) {
                     _isCameraSimulationActive.value = false
                     Log.i("MeasureViewModel", "Hardware camera recovered; exited simulation fallback.")
                 }
             }
             manager.onCameraUnavailable = {
+                _isCameraUnavailable.value = true
                 _isCameraSimulationActive.value = false
                 _isMeasurementAvailable.value = false
                 if (!ModernArEngine.isArCorePackageInstalled(app)) {

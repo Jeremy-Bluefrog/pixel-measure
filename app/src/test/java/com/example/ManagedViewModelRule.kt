@@ -26,7 +26,15 @@ class ManagedViewModelRule : TestWatcher() {
     private val counter = AtomicInteger(0)
 
     fun create(app: Application): MeasureViewModel {
-        val factory = ViewModelProvider.AndroidViewModelFactory.getInstance(app)
+        val factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
+                if (modelClass.isAssignableFrom(MeasureViewModel::class.java)) {
+                    return MeasureViewModel(app) as T
+                }
+                throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
+            }
+        }
         val key = "test_measure_vm_${counter.getAndIncrement()}"
         return ViewModelProvider(store, factory)[key, MeasureViewModel::class.java]
     }

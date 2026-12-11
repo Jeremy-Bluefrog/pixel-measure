@@ -753,6 +753,7 @@ class HighSpeedCamera2Manager(private val context: Context) {
                     if (validArSurfaces.isEmpty()) {
                         Log.w(TAG, "SharedCamera returned zero valid ARCore surfaces; aborting session configure cleanly.")
                         onSessionConfigured?.invoke(false, size)
+                        notifyCameraUnavailableIfActive(sessionGen)
                         return
                     }
                     surfaceList.addAll(validArSurfaces)
@@ -764,6 +765,7 @@ class HighSpeedCamera2Manager(private val context: Context) {
                 } catch (t: Throwable) {
                     Log.w(TAG, "Error binding SharedCamera surfaces: ${t.message}")
                     onSessionConfigured?.invoke(false, size)
+                    notifyCameraUnavailableIfActive(sessionGen)
                     return
                 }
             }
@@ -795,7 +797,12 @@ class HighSpeedCamera2Manager(private val context: Context) {
                         onSessionConfigured?.invoke(isHighSpeedSessionActive, size)
                     } catch (e: Throwable) {
                         Log.e(TAG, "setRepeatingRequest error: ${e.message}", e)
-                        onSessionConfigured?.invoke(isHighSpeedSessionActive, size)
+                        try { session.close() } catch (_: Exception) {}
+                        if (captureSession == session) {
+                            captureSession = null
+                        }
+                        onSessionConfigured?.invoke(false, size)
+                        notifyCameraUnavailableIfActive(sessionGen)
                     }
                 }
 
@@ -871,6 +878,7 @@ class HighSpeedCamera2Manager(private val context: Context) {
                         }
                     }
                     onSessionConfigured?.invoke(false, size)
+                    notifyCameraUnavailableIfActive(sessionGen)
                 }
             }
 
@@ -906,6 +914,16 @@ class HighSpeedCamera2Manager(private val context: Context) {
         } catch (e: Throwable) {
             Log.e(TAG, "configureSession failed: ${e.message}", e)
             onSessionConfigured?.invoke(false, size)
+            notifyCameraUnavailableIfActive(sessionGen)
+        }
+    }
+
+    private fun notifyCameraUnavailableIfActive(sessionGen: Long) {
+        if (isClosed || cameraGeneration.get() != sessionGen || captureSession != null) return
+        mainHandler.post {
+            if (!isClosed && cameraGeneration.get() == sessionGen && captureSession == null) {
+                onCameraUnavailable?.invoke()
+            }
         }
     }
 
@@ -955,7 +973,7 @@ class HighSpeedCamera2Manager(private val context: Context) {
      */
     fun configureTransform(textureView: TextureView, viewWidth: Int, viewHeight: Int) {
         val size = previewSize ?: return
-        if (viewWidth <= 0 || viewHeight <= 0) return
+        if (viewWidth <= 0 || viewHeight <= 0 || size.width <= 0 || size.height <= 0) return
 
         val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             runCatching { textureView.display }.getOrNull()
@@ -977,9 +995,10 @@ class HighSpeedCamera2Manager(private val context: Context) {
             bufferRect.offset(centerX - bufferRect.centerX(), centerY - bufferRect.centerY())
             matrix.setRectToRect(viewRect, bufferRect, android.graphics.Matrix.ScaleToFit.FILL)
             val scale = maxOf(
-                viewHeight.toFloat() / size.height,
-                viewWidth.toFloat() / size.width
+                viewHeight.toFloat() / size.height.toFloat(),
+                viewWidth.toFloat() / size.width.toFloat()
             )
+            if (!scale.isFinite() || scale <= 0f) return
             matrix.postScale(scale, scale, centerX, centerY)
             matrix.postRotate((90 * (rotation - 2)).toFloat(), centerX, centerY)
         } else {
@@ -989,6 +1008,7 @@ class HighSpeedCamera2Manager(private val context: Context) {
             // Scale TextureView with center-crop so the buffer fills the view without aspect ratio distortion or stretching.
             val bufferAspect = size.height.toFloat() / size.width.toFloat()
             val viewAspect = viewWidth.toFloat() / viewHeight.toFloat()
+            if (!bufferAspect.isFinite() || bufferAspect <= 0f || !viewAspect.isFinite() || viewAspect <= 0f) return
 
             val scaleX: Float
             val scaleY: Float
@@ -1001,6 +1021,7 @@ class HighSpeedCamera2Manager(private val context: Context) {
                 scaleX = (viewHeight.toFloat() * bufferAspect) / viewWidth.toFloat()
                 scaleY = 1f
             }
+            if (!scaleX.isFinite() || !scaleY.isFinite() || scaleX <= 0f || scaleY <= 0f) return
             matrix.setScale(scaleX, scaleY, centerX, centerY)
 
             if (Surface.ROTATION_180 == rotation) {
